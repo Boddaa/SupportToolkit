@@ -253,6 +253,69 @@ public sealed partial class CameraDiscoveryViewModel : ObservableObject
 
     // === Action Commands ===
     [RelayCommand]
+    public async Task MatchSubnetAsync(DiscoveredCamera? cam)
+    {
+        if (cam == null || string.IsNullOrWhiteSpace(cam.IPAddress)) return;
+
+        if (!System.Net.IPAddress.TryParse(cam.IPAddress, out var camIp)) return;
+
+        var bytes = camIp.GetAddressBytes();
+        var lastOctet = bytes[3] == 249 ? 248 : 249;
+        var newHostIp = $"{bytes[0]}.{bytes[1]}.{bytes[2]}.{lastOctet}";
+
+        // Determine active adapter name
+        string targetIfName = "Ethernet";
+        if (!string.IsNullOrWhiteSpace(SelectedNetworkInterface) && !SelectedNetworkInterface.StartsWith("All"))
+        {
+            targetIfName = SelectedNetworkInterface.Split('(')[0].Trim();
+        }
+        else
+        {
+            var activeNic = NetworkInterface.GetAllNetworkInterfaces()
+                .FirstOrDefault(n => n.OperationalStatus == OperationalStatus.Up &&
+                                     n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
+                                     n.NetworkInterfaceType != NetworkInterfaceType.Tunnel);
+            if (activeNic != null) targetIfName = activeNic.Name;
+        }
+
+        StatusText = $"Adding secondary IP {newHostIp} to '{targetIfName}'...";
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "netsh",
+                Arguments = $"interface ipv4 add address \"{targetIfName}\" {newHostIp} 255.255.255.0",
+                Verb = "runas",
+                UseShellExecute = true,
+                CreateNoWindow = true
+            };
+
+            var proc = Process.Start(psi);
+            if (proc != null) await proc.WaitForExitAsync();
+
+            cam.IsSubnetMismatch = false;
+            cam.Status = "Online";
+            cam.SubnetMismatchDetails = null;
+
+            ComputeKpis();
+            ApplyFilter();
+
+            StatusText = $"Subnet matched! Added {newHostIp} to '{targetIfName}'. Camera is now directly accessible.";
+            WpfMessageBox.Show(
+                $"Successfully added secondary IP '{newHostIp}' to network adapter '{targetIfName}'.\n\nYou can now open the camera Web interface and RTSP stream directly!",
+                "Subnet Matched Successfully",
+                WpfMessageBoxButton.OK,
+                WpfMessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Could not configure subnet IP: {ex.Message}";
+            WpfMessageBox.Show($"Failed to add secondary IP: {ex.Message}", "Network Config Error", WpfMessageBoxButton.OK, WpfMessageBoxImage.Warning);
+        }
+    }
+
+    [RelayCommand]
     public void OpenWebUi(DiscoveredCamera? cam)
     {
         if (cam == null || string.IsNullOrWhiteSpace(cam.WebUrl)) return;

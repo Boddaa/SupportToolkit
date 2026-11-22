@@ -469,6 +469,18 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
+                                                <!-- Match Subnet / Connect Button (Visible when Subnet Mismatch) -->
+                                                <Button Command="{Binding DataContext.MatchSubnetCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource BtnPrimary}" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                                        ToolTip="Add secondary IP to host network adapter to match camera subnet"
+                                                        Visibility="{Binding IsSubnetMismatch, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="⚡" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="Match IP" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+
                                                 <!-- Open Web UI -->
                                                 <Button Command="{Binding DataContext.OpenWebUiCommand, RelativeSource={RelativeSource AncestorType=Page}}"
                                                         CommandParameter="{Binding}"
