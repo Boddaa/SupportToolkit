@@ -11,7 +11,8 @@ public sealed class CloudAuthService
 {
     private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(3) };
     
-    public string ServerBaseUrl { get; set; } = "http://supporttoolkit.runasp.net";
+    public string ServerBaseUrl { get; set; } = "https://supporttoolkit.runasp.net";
+    public string? AuthToken { get; set; }
 
     public sealed record CloudAuthResult(
         bool Success,
@@ -20,7 +21,8 @@ public sealed class CloudAuthService
         string? Role = null,
         DateTime? ExpiresAt = null,
         double? RemainingHours = null,
-        int? UserId = null);
+        int? UserId = null,
+        string? Token = null);
 
     public sealed record DeviceCheckResult(
         bool IsKnown,
@@ -147,8 +149,10 @@ public sealed class CloudAuthService
             DateTime? expiresAt = GetDateTime(root, "expiresAt");
             double? remainingHours = GetDouble(root, "remainingHours");
             int? userId = GetInt(root, "userId");
+            string? token = GetString(root, "token");
+            if (success && !string.IsNullOrWhiteSpace(token)) AuthToken = token;
 
-            return new CloudAuthResult(success, msg, status, role, expiresAt, remainingHours, userId);
+            return new CloudAuthResult(success, msg, status, role, expiresAt, remainingHours, userId, token);
         }
         catch (Exception ex)
         {
@@ -175,8 +179,10 @@ public sealed class CloudAuthService
             DateTime? expiresAt = GetDateTime(root, "expiresAt");
             double? remainingHours = GetDouble(root, "remainingHours");
             int? userId = GetInt(root, "userId");
+            string? token = GetString(root, "token");
+            if (success && !string.IsNullOrWhiteSpace(token)) AuthToken = token;
 
-            return new CloudAuthResult(success, msg, status, role, expiresAt, remainingHours, userId);
+            return new CloudAuthResult(success, msg, status, role, expiresAt, remainingHours, userId, token);
         }
         catch (Exception ex)
         {
@@ -204,8 +210,10 @@ public sealed class CloudAuthService
             DateTime? expiresAt = GetDateTime(root, "expiresAt");
             double? remainingHours = GetDouble(root, "remainingHours");
             int? userId = GetInt(root, "userId");
+            string? token = GetString(root, "token");
+            if (success && !string.IsNullOrWhiteSpace(token)) AuthToken = token;
 
-            return new CloudAuthResult(success, msg, status, role, expiresAt, remainingHours, userId);
+            return new CloudAuthResult(success, msg, status, role, expiresAt, remainingHours, userId, token);
         }
         catch (Exception ex)
         {
@@ -258,14 +266,30 @@ public sealed class CloudAuthService
         string? Message = null
     );
 
+    private HttpRequestMessage CreateAuthorizedRequest(HttpMethod method, string url, object? jsonBody = null)
+    {
+        var req = new HttpRequestMessage(method, url);
+        if (!string.IsNullOrWhiteSpace(AuthToken))
+        {
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AuthToken);
+        }
+        if (jsonBody != null)
+        {
+            req.Content = JsonContent.Create(jsonBody);
+        }
+        return req;
+    }
+
     public async Task<FamilyListResult> GetFamilyMembersAsync(string parentUsername, int? parentUserId)
     {
         try
         {
-            var url = $"{ServerBaseUrl.TrimEnd('/')}/api/user/family-members?parentUsername={Uri.EscapeDataString(parentUsername)}";
-            if (parentUserId.HasValue) url += $"&parentUserId={parentUserId.Value}";
+            if (string.IsNullOrWhiteSpace(AuthToken))
+                return new FamilyListResult(false, false, 2, 0, 0, new(), "Cloud login session required. Please sign in online.");
 
-            var response = await HttpClient.GetAsync(url).ConfigureAwait(false);
+            var url = $"{ServerBaseUrl.TrimEnd('/')}/api/user/family-members";
+            using var req = CreateAuthorizedRequest(HttpMethod.Get, url);
+            var response = await HttpClient.SendAsync(req).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return new FamilyListResult(false, false, 2, 0, 0, new(), "Could not retrieve team members.");
 
@@ -305,17 +329,19 @@ public sealed class CloudAuthService
     {
         try
         {
+            if (string.IsNullOrWhiteSpace(AuthToken))
+                return (false, "Cloud login session required. Please sign in online.");
+
             var url = $"{ServerBaseUrl.TrimEnd('/')}/api/user/create-family-member";
             var payload = new
             {
-                parentUsername = parentUsername,
-                parentUserId = parentUserId,
                 username = username.Trim(),
                 password = password,
                 email = email?.Trim() ?? ""
             };
 
-            var response = await HttpClient.PostAsJsonAsync(url, payload).ConfigureAwait(false);
+            using var req = CreateAuthorizedRequest(HttpMethod.Post, url, payload);
+            var response = await HttpClient.SendAsync(req).ConfigureAwait(false);
             var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
@@ -334,15 +360,17 @@ public sealed class CloudAuthService
     {
         try
         {
+            if (string.IsNullOrWhiteSpace(AuthToken))
+                return (false, "Cloud login session required. Please sign in online.");
+
             var url = $"{ServerBaseUrl.TrimEnd('/')}/api/user/remove-family-member";
             var payload = new
             {
-                parentUsername = parentUsername,
-                parentUserId = parentUserId,
                 subUserId = subUserId
             };
 
-            var response = await HttpClient.PostAsJsonAsync(url, payload).ConfigureAwait(false);
+            using var req = CreateAuthorizedRequest(HttpMethod.Post, url, payload);
+            var response = await HttpClient.SendAsync(req).ConfigureAwait(false);
             var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;

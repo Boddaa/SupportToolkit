@@ -72,11 +72,8 @@ dotnet publish NetworkDiscoveryTool.ConfigTool\NetworkDiscoveryTool.ConfigTool.c
     -o "$adminToolsDir"
 if ($LASTEXITCODE -ne 0) { Write-Host "Admin Tool Publish warning" -ForegroundColor Yellow }
 
-# 6. Copy support files
-$uiEnc = Join-Path $PSScriptRoot "NetworkDiscoveryTool.UI\telegram.enc"
-if (Test-Path $uiEnc) {
-    Copy-Item $uiEnc -Destination (Join-Path $OutputPath "telegram.enc") -Force
-}
+# 6. Copy support files (SECURITY: NEVER ship telegram.enc or Bot Tokens with client packages!)
+Get-ChildItem -Path $OutputPath -Filter "telegram.enc" | Remove-Item -Force -ErrorAction SilentlyContinue
 
 $installerBat = Join-Path $PSScriptRoot "installer\Install_SupportToolKit.bat"
 if (Test-Path $installerBat) {
@@ -113,6 +110,8 @@ $zipFile2 = Join-Path $OutputPath "SupportToolKit_v2.5_Portable.zip"
 $itemsToZip = Get-ChildItem -Path $OutputPath | Where-Object { 
     $_.Name -ne "logs" -and 
     $_.Name -ne "Exports" -and 
+    $_.Name -ne "AdminTools" -and
+    $_.Name -ne "telegram.enc" -and
     $_.Extension -ne ".zip" -and 
     $_.Extension -ne ".iss" -and 
     $_.Extension -ne ".pdb" -and

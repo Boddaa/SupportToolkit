@@ -229,10 +229,8 @@ public partial class App : System.Windows.Application
             var dbToken = settingsService.GetAsync("TelegramBotToken").GetAwaiter().GetResult();
             var dbChatId = settingsService.GetAsync("TelegramAdminChatId").GetAwaiter().GetResult();
 
-            const string defaultBotToken = "8914418594:AAGMMqY91qu0MnkEM453gjclAm_RyOyGxfc";
-            const string defaultAdminChatId = "1119565273";
-
-            // 1. Check for encrypted distribution file 'telegram.enc' next to the executable
+            // SECURITY: Never hardcode live Telegram BotToken/AdminChatId inside distributed desktop binaries!
+            // Load optional local admin override from encrypted telegram.enc if explicitly provided, else DB.
             var processDir = Path.GetDirectoryName(Environment.ProcessPath) ?? string.Empty;
             var baseDir = AppDomain.CurrentDomain.BaseDirectory;
             var dbFolder = Path.GetDirectoryName(DatabasePath) ?? string.Empty;
@@ -248,33 +246,13 @@ public partial class App : System.Windows.Application
             if (encFilePath != null &&
                 NetworkDiscoveryTool.Services.Services.TelegramConfigCrypto.TryLoadFromFile(encFilePath, out var encToken, out var encChatId))
             {
-                // Encrypted file takes highest priority (allows instant hot-swapping by simply dropping a new telegram.enc)
                 dbToken = encToken;
                 dbChatId = encChatId;
-
-                // Sync to database
-                settingsService.SetAsync("TelegramBotToken", dbToken).GetAwaiter().GetResult();
-                settingsService.SetAsync("TelegramAdminChatId", dbChatId).GetAwaiter().GetResult();
-                Log.Information("Applied Telegram bot credentials from encrypted config file: {Path}", encFilePath);
-            }
-            else
-            {
-                // Fallback to database or hardcoded defaults
-                if (string.IsNullOrWhiteSpace(dbToken))
-                {
-                    dbToken = defaultBotToken;
-                    settingsService.SetAsync("TelegramBotToken", dbToken).GetAwaiter().GetResult();
-                }
-
-                if (string.IsNullOrWhiteSpace(dbChatId))
-                {
-                    dbChatId = defaultAdminChatId;
-                    settingsService.SetAsync("TelegramAdminChatId", dbChatId).GetAwaiter().GetResult();
-                }
+                Log.Information("Loaded optional Telegram credentials from local encrypted config file: {Path}", encFilePath);
             }
 
-            telegramService.BotToken = dbToken;
-            telegramService.AdminChatId = dbChatId;
+            telegramService.BotToken = dbToken ?? string.Empty;
+            telegramService.AdminChatId = dbChatId ?? string.Empty;
 
             var cloudAuth = themeScope.ServiceProvider.GetRequiredService<NetworkDiscoveryTool.Services.Services.CloudAuthService>();
             var savedServerUrl = settingsService.GetAsync("CloudServerUrl").GetAwaiter().GetResult();
@@ -284,7 +262,8 @@ public partial class App : System.Windows.Application
             }
             else
             {
-                settingsService.SetAsync("CloudServerUrl", "http://supporttoolkit.runasp.net").GetAwaiter().GetResult();
+                cloudAuth.ServerBaseUrl = "https://supporttoolkit.runasp.net";
+                settingsService.SetAsync("CloudServerUrl", cloudAuth.ServerBaseUrl).GetAwaiter().GetResult();
             }
             // Setup automatic offline sync listener when internet is detected
             var authService = themeScope.ServiceProvider.GetRequiredService<NetworkDiscoveryTool.UI.Services.AuthService>();

@@ -17,7 +17,7 @@ SetupIconFile=g:\Bodda\NetworkDiscoveryTool\NetworkDiscoveryTool.UI\Assets\app.i
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -27,7 +27,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "g:\Bodda\NetworkDiscoveryTool\publish\SupportToolKit.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "g:\Bodda\NetworkDiscoveryTool\publish\telegram.enc"; DestDir: "{app}"; Flags: ignoreversion
 Source: "g:\Bodda\NetworkDiscoveryTool\NetworkDiscoveryTool.UI\Assets\app.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

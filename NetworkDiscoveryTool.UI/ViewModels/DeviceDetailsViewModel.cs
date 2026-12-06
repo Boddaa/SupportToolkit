@@ -289,18 +289,37 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
     [RelayCommand]
     private void GoBack() => _navigation.NavigateToNetworkDiscovery();
 
+    private static bool TryGetSafeHostTarget(string? raw, out string safeHost)
+    {
+        safeHost = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var trimmed = raw.Trim();
+        if (System.Net.IPAddress.TryParse(trimmed, out var ip))
+        {
+            safeHost = ip.ToString();
+            return true;
+        }
+        // Strict hostname characters only — blocks all cmd.exe metacharacters (& | ; > < % ^ " ' space)
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^[A-Za-z0-9][A-Za-z0-9.\-]{0,252}$"))
+        {
+            safeHost = trimmed;
+            return true;
+        }
+        return false;
+    }
+
     [RelayCommand]
     private void PingHost()
     {
-        if (string.IsNullOrWhiteSpace(IP)) return;
-        try { Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/k ping {IP} -t", UseShellExecute = true }); } catch { }
+        if (!TryGetSafeHostTarget(IP, out var host)) return;
+        try { Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/k ping {host} -t", UseShellExecute = true }); } catch { }
     }
 
     [RelayCommand]
     private void TracerouteHost()
     {
-        if (string.IsNullOrWhiteSpace(IP)) return;
-        try { Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/k tracert {IP}", UseShellExecute = true }); } catch { }
+        if (!TryGetSafeHostTarget(IP, out var host)) return;
+        try { Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/k tracert {host}", UseShellExecute = true }); } catch { }
     }
 
     [RelayCommand]
@@ -309,29 +328,29 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
     [RelayCommand]
     private void OpenHttp()
     {
-        if (string.IsNullOrWhiteSpace(IP)) return;
-        try { Process.Start(new ProcessStartInfo { FileName = $"http://{IP}", UseShellExecute = true }); } catch { }
+        if (!TryGetSafeHostTarget(IP, out var host)) return;
+        try { Process.Start(new ProcessStartInfo { FileName = $"http://{host}", UseShellExecute = true }); } catch { }
     }
 
     [RelayCommand]
     private void OpenHttps()
     {
-        if (string.IsNullOrWhiteSpace(IP)) return;
-        try { Process.Start(new ProcessStartInfo { FileName = $"https://{IP}", UseShellExecute = true }); } catch { }
+        if (!TryGetSafeHostTarget(IP, out var host)) return;
+        try { Process.Start(new ProcessStartInfo { FileName = $"https://{host}", UseShellExecute = true }); } catch { }
     }
 
     [RelayCommand]
     private void OpenSsh()
     {
-        if (string.IsNullOrWhiteSpace(IP)) return;
-        try { Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/k ssh {IP}", UseShellExecute = true }); } catch { }
+        if (!TryGetSafeHostTarget(IP, out var host)) return;
+        try { Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = $"/k ssh {host}", UseShellExecute = true }); } catch { }
     }
 
     [RelayCommand]
     private void OpenRdp()
     {
-        if (string.IsNullOrWhiteSpace(IP)) return;
-        try { Process.Start(new ProcessStartInfo { FileName = "mstsc.exe", Arguments = $"/v:{IP}", UseShellExecute = true }); } catch { }
+        if (!TryGetSafeHostTarget(IP, out var host)) return;
+        try { Process.Start(new ProcessStartInfo { FileName = "mstsc.exe", Arguments = $"/v:{host}", UseShellExecute = true }); } catch { }
     }
 
     [RelayCommand]

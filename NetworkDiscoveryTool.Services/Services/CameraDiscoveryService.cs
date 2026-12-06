@@ -325,8 +325,9 @@ public sealed class CameraDiscoveryService : ICameraDiscoveryService
             var root = doc.Root;
             if (root == null) return;
 
-            var ip = root.Element("IPv4Address")?.Value ?? senderIp;
-            if (hostIps.Contains(ip))
+            var rawIp = root.Element("IPv4Address")?.Value?.Trim();
+            var ip = IPAddress.TryParse(rawIp, out var parsedSadpIp) ? parsedSadpIp.ToString() : senderIp;
+            if (!IPAddress.TryParse(ip, out _) || hostIps.Contains(ip))
                 return;
             var mac = root.Element("MAC")?.Value;
             var model = root.Element("DeviceDescription")?.Value ?? root.Element("DeviceType")?.Value ?? "Hikvision Camera";
@@ -477,9 +478,13 @@ public sealed class CameraDiscoveryService : ICameraDiscoveryService
 
             string ip = senderIp;
             if (paramsObj.TryGetProperty("IPv4Address", out var ipv4) && ipv4.TryGetProperty("ip", out var ipVal))
-                ip = ipVal.GetString() ?? senderIp;
+            {
+                var rawIp = ipVal.GetString()?.Trim();
+                if (IPAddress.TryParse(rawIp, out var parsedDahuaIp))
+                    ip = parsedDahuaIp.ToString();
+            }
 
-            if (hostIps.Contains(ip))
+            if (!IPAddress.TryParse(ip, out _) || hostIps.Contains(ip))
                 return;
 
             string? mac = null;
@@ -674,12 +679,14 @@ public sealed class CameraDiscoveryService : ICameraDiscoveryService
                 var urlMatch = Regex.Match(xaddrs, @"https?://(?<host>[^:/]+)(?::(?<port>\d+))?", RegexOptions.IgnoreCase);
                 if (urlMatch.Success)
                 {
-                    ip = urlMatch.Groups["host"].Value;
-                    if (int.TryParse(urlMatch.Groups["port"].Value, out int parsedPort))
+                    var rawHost = urlMatch.Groups["host"].Value.Trim();
+                    if (IPAddress.TryParse(rawHost, out var parsedOnvifIp))
+                        ip = parsedOnvifIp.ToString();
+                    if (int.TryParse(urlMatch.Groups["port"].Value, out int parsedPort) && parsedPort > 0 && parsedPort <= 65535)
                         port = parsedPort;
                 }
 
-                if (hostIps.Contains(ip))
+                if (!IPAddress.TryParse(ip, out _) || hostIps.Contains(ip))
                     continue;
 
                 string model = "ONVIF Camera";
@@ -864,17 +871,14 @@ public sealed class CameraDiscoveryService : ICameraDiscoveryService
             var locMatch = Regex.Match(text, @"Location:\s*https?://(?<host>[^:/]+)(?::(?<port>\d+))?", RegexOptions.IgnoreCase);
             if (locMatch.Success)
             {
-                ip = locMatch.Groups["host"].Value;
-                if (int.TryParse(locMatch.Groups["port"].Value, out int p)) port = p;
+                var rawHost = locMatch.Groups["host"].Value.Trim();
+                if (IPAddress.TryParse(rawHost, out var parsedSsdpIp))
+                    ip = parsedSsdpIp.ToString();
+                if (int.TryParse(locMatch.Groups["port"].Value, out int p) && p > 0 && p <= 65535) port = p;
             }
 
-            if (hostIps.Contains(ip))
+            if (!IPAddress.TryParse(ip, out _) || hostIps.Contains(ip))
                 return;
-            if (locMatch.Success)
-            {
-                ip = locMatch.Groups["host"].Value;
-                if (int.TryParse(locMatch.Groups["port"].Value, out int p)) port = p;
-            }
 
             string brand = CameraOuiDatabase.DetectBrandFromText(text);
             if (brand == "PC / Server")

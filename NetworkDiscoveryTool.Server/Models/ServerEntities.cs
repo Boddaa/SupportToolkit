@@ -178,6 +178,11 @@ public sealed record UnlinkDeviceRequest(
     string HardwareId
 );
 
+public sealed record AdminLoginRequest(
+    string Username,
+    string Password
+);
+
 public sealed record CheckUpdateResponse(
     bool HasUpdate,
     string LatestVersion,
@@ -186,12 +191,14 @@ public sealed record CheckUpdateResponse(
     string ReleaseNotes,
     bool IsMandatory,
     long FileSize,
-    string PublishedAt
+    string PublishedAt,
+    string? FileHash = null
 );
 
 public sealed record PublishReleaseRequest(
     string Version,
     string ReleaseNotes,
     string DownloadUrl,
-    bool IsMandatory
+    bool IsMandatory,
+    string? FileHash = null
 );

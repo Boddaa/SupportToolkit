@@ -33,23 +33,12 @@ internal class Program
         }
         else
         {
-            const string currentDefaultToken = "8914418594:AAGMMqY91qu0MnkEM453gjclAm_RyOyGxfc";
-            const string currentDefaultChatId = "1119565273";
-
-            Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.WriteLine($"[Default Bot Token]: {currentDefaultToken}");
-            Console.ResetColor();
-            Console.Write("Enter Telegram Bot Token (press Enter to use default): ");
-            var inputToken = Console.ReadLine()?.Trim();
-            botToken = string.IsNullOrWhiteSpace(inputToken) ? currentDefaultToken : inputToken;
+            Console.Write("Enter Telegram Bot Token: ");
+            botToken = Console.ReadLine()?.Trim() ?? string.Empty;
 
             Console.WriteLine();
-            Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.WriteLine($"[Default Admin Chat ID]: {currentDefaultChatId}");
-            Console.ResetColor();
-            Console.Write("Enter Telegram Admin Chat ID (press Enter to use default): ");
-            var inputChatId = Console.ReadLine()?.Trim();
-            adminChatId = string.IsNullOrWhiteSpace(inputChatId) ? currentDefaultChatId : inputChatId;
+            Console.Write("Enter Telegram Admin Chat ID: ");
+            adminChatId = Console.ReadLine()?.Trim() ?? string.Empty;
 
             Console.WriteLine();
             Console.Write($"Output filename (press Enter for '{TelegramConfigCrypto.DefaultFileName}'): ");

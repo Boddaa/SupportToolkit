@@ -112,13 +112,16 @@ public partial class MainWindow : Window
             var update = await updateService.CheckForUpdateAsync(cloudAuth.ServerBaseUrl);
             if (update != null && update.HasUpdate)
             {
-                Dispatcher.Invoke(() => ShowUpdatePrompt(update, updateService));
+                Dispatcher.Invoke(() => ShowUpdatePrompt(update, updateService, cloudAuth.ServerBaseUrl));
             }
         }
         catch { }
     }
 
-    private void ShowUpdatePrompt(NetworkDiscoveryTool.Services.Services.AppUpdateService.UpdateCheckResult update, NetworkDiscoveryTool.Services.Services.AppUpdateService updateService)
+    private void ShowUpdatePrompt(
+        NetworkDiscoveryTool.Services.Services.AppUpdateService.UpdateCheckResult update,
+        NetworkDiscoveryTool.Services.Services.AppUpdateService updateService,
+        string serverBaseUrl)
     {
         var msg = $"🎉 A new version of SupportToolKit is available!\n\n" +
                   $"• Installed Version: v{update.CurrentVersion}\n" +
@@ -134,11 +137,14 @@ public partial class MainWindow : Window
 
         if (result == System.Windows.MessageBoxResult.Yes)
         {
-            _ = PerformAppUpdateAsync(update.DownloadUrl, updateService);
+            _ = PerformAppUpdateAsync(update, updateService, serverBaseUrl);
         }
     }
 
-    private async Task PerformAppUpdateAsync(string downloadUrl, NetworkDiscoveryTool.Services.Services.AppUpdateService updateService)
+    private async Task PerformAppUpdateAsync(
+        NetworkDiscoveryTool.Services.Services.AppUpdateService.UpdateCheckResult update,
+        NetworkDiscoveryTool.Services.Services.AppUpdateService updateService,
+        string serverBaseUrl)
     {
         try
         {
@@ -159,7 +165,7 @@ public partial class MainWindow : Window
                     {
                         new System.Windows.Controls.TextBlock
                         {
-                            Text = "Downloading update from cloud... Application will restart automatically.",
+                            Text = "Downloading and verifying update integrity... Application will restart automatically.",
                             FontWeight = FontWeights.SemiBold,
                             Margin = new Thickness(0, 0, 0, 14),
                             TextWrapping = TextWrapping.Wrap
@@ -174,7 +180,11 @@ public partial class MainWindow : Window
             };
 
             waitBox.Show();
-            await updateService.DownloadAndApplyUpdateAsync(downloadUrl);
+            await updateService.DownloadAndApplyUpdateAsync(
+                update.DownloadUrl,
+                progress: null,
+                expectedSha256: update.FileHash,
+                trustedServerBaseUrl: serverBaseUrl);
         }
         catch (Exception ex)
         {
@@ -560,8 +570,13 @@ public partial class MainWindow : Window
         try
         {
             using var ctx = await _contextFactory.CreateDbContextAsync(ct);
-            var devices = await ctx.Devices
-                .AsNoTracking()
+            var query = ctx.Devices.AsNoTracking().AsQueryable();
+            if (!_currentUser.IsAdmin)
+            {
+                var uid = _currentUser.UserId;
+                query = query.Where(d => d.Scan != null && d.Scan.UserId == uid);
+            }
+            var devices = await query
                 .Where(d => EF.Functions.Like(d.IP, $"%{term}%") ||
                             (d.Hostname != null && EF.Functions.Like(d.Hostname, $"%{term}%")) ||
                             (d.MAC != null && EF.Functions.Like(d.MAC, $"%{term}%")) ||

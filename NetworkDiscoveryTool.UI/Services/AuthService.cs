@@ -40,8 +40,14 @@ public sealed class AuthService
 
     public void EnsureDefaultAdminExists()
     {
+        // SECURITY: Never seed a hardcoded default admin password inside distributed client binaries!
+        // Local admin accounts are only created if explicitly provisioned via STK_LOCAL_ADMIN_PASSWORD,
+        // or synced after authenticated cloud login.
         try
         {
+            var envAdminPass = Environment.GetEnvironmentVariable("STK_LOCAL_ADMIN_PASSWORD");
+            if (string.IsNullOrWhiteSpace(envAdminPass)) return;
+
             using var context = _contextFactory.CreateDbContext();
             bool hasAdmin = context.Users.Any(u => u.Role == "Administrator" || u.Role == "Admin");
             if (!hasAdmin)
@@ -49,7 +55,7 @@ public sealed class AuthService
                 var defaultAdmin = new User
                 {
                     Username = "admin",
-                    PasswordHash = PasswordHasher.HashPassword("159357"),
+                    PasswordHash = PasswordHasher.HashPassword(envAdminPass),
                     Email = "admin@local",
                     HardwareId = HardwareIdService.GetHardwareId(),
                     Role = "Administrator",
@@ -106,7 +112,7 @@ public sealed class AuthService
             Serilog.Log.Warning(ex, "Cloud authentication skipped or failed. Falling back to local offline verification.");
         }
 
-        // 2. Offline Fallback 1: Local SQLite Users Table (includes local admin: admin / 159357, and offline-registered accounts)
+        // 2. Offline Fallback 1: Local SQLite Users Table (offline-registered and previously synced accounts)
         try
         {
             using var context = _contextFactory.CreateDbContext();
@@ -292,7 +298,7 @@ public sealed class AuthService
                 PasswordHash = passHash,
                 Email = cleanEmail,
                 HardwareId = hwid,
-                Role = "Administrator",
+                Role = "User",
                 IsApproved = true,
                 CreatedAt = DateTime.UtcNow,
                 SubscriptionExpiresAt = subExpiry,
@@ -330,7 +336,7 @@ public sealed class AuthService
                     PasswordHash = PasswordHasher.HashPassword(password),
                     Email = email,
                     HardwareId = hwid,
-                    Role = "Administrator",
+                    Role = "User",
                     IsApproved = true,
                     CreatedAt = DateTime.UtcNow,
                     SubscriptionExpiresAt = expiresAt,

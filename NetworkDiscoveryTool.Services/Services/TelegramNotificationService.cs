@@ -19,10 +19,10 @@ public sealed class TelegramNotificationService
 
     // =========================================================================
     // TELEGRAM BOT INTEGRATION CONFIGURATION
-    // Configured via Settings by system administrator
+    // Never hardcode live BotToken/ChatId inside client binaries!
     // =========================================================================
-    public string BotToken { get; set; } = "8914418594:AAGMMqY91qu0MnkEM453gjclAm_RyOyGxfc";
-    public string AdminChatId { get; set; } = "1119565273";
+    public string BotToken { get; set; } = string.Empty;
+    public string AdminChatId { get; set; } = string.Empty;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(BotToken) && !string.IsNullOrWhiteSpace(AdminChatId);
 
@@ -33,12 +33,17 @@ public sealed class TelegramNotificationService
 
         try
         {
-            var shortHwid = hardwareId.Length > 12 ? hardwareId.Substring(0, 12) : hardwareId;
+            var eUser = System.Net.WebUtility.HtmlEncode(username);
+            var eEmail = System.Net.WebUtility.HtmlEncode(email);
+            var ePc = System.Net.WebUtility.HtmlEncode(pcName);
+            var eHwid = System.Net.WebUtility.HtmlEncode(hardwareId);
+            var safeUser = username.Replace(":", "").Trim();
+            var shortHwid = hardwareId.Replace(":", "").Length > 12 ? hardwareId.Replace(":", "").Substring(0, 12) : hardwareId.Replace(":", "");
             var text = $"<b>📌 NEW OPERATOR REGISTRATION REQUEST</b>\n\n" +
-                       $"<b>👤 Username:</b> <code>{username}</code>\n" +
-                       $"<b>📧 Email:</b> {email}\n" +
-                       $"<b>💻 Computer:</b> {pcName}\n" +
-                       $"<b>🔑 HWID:</b> <code>{hardwareId}</code>\n" +
+                       $"<b>👤 Username:</b> <code>{eUser}</code>\n" +
+                       $"<b>📧 Email:</b> {eEmail}\n" +
+                       $"<b>💻 Computer:</b> {ePc}\n" +
+                       $"<b>🔑 HWID:</b> <code>{eHwid}</code>\n" +
                        $"<b>📅 Date:</b> {DateTime.Now:yyyy-MM-dd HH:mm:ss}\n\n" +
                        $"<i>👇 Tap a button below to authorize or reject this console session:</i>";
 
@@ -55,8 +60,8 @@ public sealed class TelegramNotificationService
                     {
                         new[]
                         {
-                            new { text = "✅ Approve Operator", callback_data = $"appr:{username}:{shortHwid}" },
-                            new { text = "❌ Reject", callback_data = $"rejc:{username}:{shortHwid}" }
+                            new { text = "✅ Approve Operator", callback_data = $"appr:{safeUser}:{shortHwid}" },
+                            new { text = "❌ Reject", callback_data = $"rejc:{safeUser}:{shortHwid}" }
                         }
                     }
                 }

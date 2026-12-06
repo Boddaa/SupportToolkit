@@ -122,8 +122,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _notifyOnScanError = true;
     [ObservableProperty] private bool _notifyOnServiceChange = true;
     [ObservableProperty] private bool _notifyOnNewUserRegistration = true;
-    [ObservableProperty] private string _telegramBotToken = "8914418594:AAGMMqY91qu0MnkEM453gjclAm_RyOyGxfc";
-    [ObservableProperty] private string _telegramAdminChatId = "1119565273";
+    [ObservableProperty] private string _telegramBotToken = "";
+    [ObservableProperty] private string _telegramAdminChatId = "";
 
     // === Default Save Folder ===
     [ObservableProperty] private string _defaultSaveFolder = "";
@@ -199,10 +199,10 @@ public sealed partial class SettingsViewModel : ObservableObject
             if (all.TryGetValue("NotifyNewUser", out var nnu)) NotifyOnNewUserRegistration = nnu == "True";
             TelegramBotToken = all.TryGetValue("TelegramBotToken", out var tbt) && !string.IsNullOrWhiteSpace(tbt)
                 ? tbt
-                : "8914418594:AAGMMqY91qu0MnkEM453gjclAm_RyOyGxfc";
+                : string.Empty;
             TelegramAdminChatId = all.TryGetValue("TelegramAdminChatId", out var tcid) && !string.IsNullOrWhiteSpace(tcid)
                 ? tcid
-                : "1119565273";
+                : string.Empty;
 
             _telegramService.BotToken = TelegramBotToken;
             _telegramService.AdminChatId = TelegramAdminChatId;
@@ -336,6 +336,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task ResetDatabaseAsync()
     {
+        if (!_currentUser.IsAdmin)
+        {
+            StatusMessage = "Access denied: Administrator privileges required to reset the database.";
+            return;
+        }
+
         var result = System.Windows.MessageBox.Show(
             "Are you sure you want to reset the database? All scan history will be lost.",
             "Confirm Reset",
@@ -417,7 +423,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void ApproveUser(AuthService.PendingUser? user)
     {
-        if (user is null) return;
+        if (!_currentUser.IsAdmin || user is null) return;
         _auth.ApproveUser(user.Id);
         LoadPendingUsers();
         LoadAllUsers();
@@ -427,7 +433,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void RejectUser(AuthService.PendingUser? user)
     {
-        if (user is null) return;
+        if (!_currentUser.IsAdmin || user is null) return;
         _auth.RejectUser(user.Id);
         LoadPendingUsers();
         LoadAllUsers();
@@ -437,7 +443,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void DeleteUser(AuthService.PendingUser? user)
     {
-        if (user is null || user.Id == 0) return;
+        if (!_currentUser.IsAdmin || user is null || user.Id == 0) return;
         _auth.RejectUser(user.Id);
         LoadAllUsers();
         LoadPendingUsers();
@@ -668,8 +674,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
                 if (res == System.Windows.MessageBoxResult.Yes)
                 {
-                    StatusMessage = "Downloading and applying update...";
-                    await updateService.DownloadAndApplyUpdateAsync(update.DownloadUrl);
+                    StatusMessage = "Downloading and verifying update integrity...";
+                    await updateService.DownloadAndApplyUpdateAsync(
+                        update.DownloadUrl,
+                        progress: null,
+                        expectedSha256: update.FileHash,
+                        trustedServerBaseUrl: cloudAuth.ServerBaseUrl);
                 }
             }
             else

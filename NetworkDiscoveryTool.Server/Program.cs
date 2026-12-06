@@ -26,13 +26,28 @@ else
         options.UseSqlite($"Data Source={dbPath}"));
 }
 
+builder.Services.AddSingleton<AuthTokenService>();
 builder.Services.AddSingleton<TelegramNotifier>();
 builder.Services.AddHostedService<TelegramPollingService>();
+
+// Restrict CORS to explicitly configured origins (never AllowAnyOrigin in production)
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
     {
-        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins)
+                  .WithHeaders("Authorization", "Content-Type")
+                  .WithMethods("GET", "POST");
+        }
+        else
+        {
+            // Same-origin only by default (blocks cross-site browser requests to /api/admin/*)
+            policy.WithHeaders("Authorization", "Content-Type")
+                  .WithMethods("GET", "POST");
+        }
     });
 });
 
@@ -134,10 +149,19 @@ using (var scope = app.Services.CreateScope())
 
     if (!await db.Users.AnyAsync(u => u.Role == "Admin"))
     {
+        var initialAdminPwd = builder.Configuration["Admin:InitialPassword"]
+                              ?? Environment.GetEnvironmentVariable("ADMIN_INITIAL_PASSWORD");
+        if (string.IsNullOrWhiteSpace(initialAdminPwd))
+        {
+            initialAdminPwd = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            Console.WriteLine($"[Auth SECURITY] Seeded initial 'admin' account with generated one-time password: {initialAdminPwd}");
+            Console.WriteLine("[Auth SECURITY] Change this password immediately or set ADMIN_INITIAL_PASSWORD before first run.");
+        }
+
         var defaultAdmin = new ServerUser
         {
             Username = "admin",
-            PasswordHash = PasswordSecurity.HashPassword("159357"),
+            PasswordHash = PasswordSecurity.HashPassword(initialAdminPwd),
             Email = "admin@supporttoolkit.local",
             Role = "Admin",
             IsApproved = true,
@@ -250,6 +274,7 @@ app.MapPost("/api/auth/register", async (
     [FromBody] RegisterRequest req,
     ServerDbContext db,
     TelegramNotifier telegram,
+    AuthTokenService tokens,
     HttpContext http) =>
 {
     if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
@@ -369,6 +394,7 @@ app.MapPost("/api/auth/register", async (
     });
 
     var remainingHours = (trialEnd - DateTime.UtcNow).TotalHours;
+    var token = tokens.IssueToken(user);
     return Results.Ok(new AuthResponse(
         Success: true,
         Message: "Account created! 30-Day Subscription is active on this device.",
@@ -376,6 +402,7 @@ app.MapPost("/api/auth/register", async (
         Role: user.Role,
         ExpiresAt: trialEnd,
         RemainingHours: Math.Round(remainingHours, 1),
+        Token: token,
         UserId: user.Id
     ));
 });
@@ -387,6 +414,7 @@ app.MapPost("/api/auth/sync-offline-user", async (
     [FromBody] RegisterRequest req,
     ServerDbContext db,
     TelegramNotifier telegram,
+    AuthTokenService tokens,
     HttpContext http) =>
 {
     if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
@@ -395,18 +423,46 @@ app.MapPost("/api/auth/sync-offline-user", async (
     var username = req.Username.Trim();
     var hwid = req.HardwareId?.Trim() ?? string.Empty;
 
-    // Check if user already exists
+    // Check if user already exists — MUST verify password before returning any account data!
     var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username.ToLower() == username.ToLower());
     if (existingUser != null)
     {
+        if (!PasswordSecurity.VerifyPassword(req.Password, existingUser.PasswordHash))
+            return Results.Json(new AuthResponse(false, "Invalid username or password."), statusCode: 401);
+
+        if (existingUser.Status == nameof(UserSubscriptionStatus.Suspended))
+            return Results.Json(new AuthResponse(false, "Account is suspended."), statusCode: 403);
+
+        var existingToken = tokens.IssueToken(existingUser);
         return Results.Ok(new AuthResponse(
             Success: true,
             Message: "User already synchronized on server.",
             Status: existingUser.Status,
             Role: existingUser.Role,
-            ExpiresAt: existingUser.TrialExpiresAt,
+            ExpiresAt: existingUser.SubscriptionExpiresAt ?? existingUser.TrialExpiresAt,
+            Token: existingToken,
             UserId: existingUser.Id
         ));
+    }
+
+    // Enforce device block & anti-abuse checks (never bypass on offline sync!)
+    DeviceRegistration? existingDevice = null;
+    if (!string.IsNullOrWhiteSpace(hwid))
+    {
+        existingDevice = await db.Devices.FirstOrDefaultAsync(d => d.HardwareId == hwid);
+        if (existingDevice != null)
+        {
+            if (existingDevice.IsBlocked)
+                return Results.Json(new AuthResponse(false, existingDevice.BlockReason ?? "This device is blocked."), statusCode: 403);
+
+            if (existingDevice.IsTrialConsumed || existingDevice.AssociatedUserId.HasValue)
+            {
+                var assocExists = existingDevice.AssociatedUserId.HasValue &&
+                                  await db.Users.AnyAsync(u => u.Id == existingDevice.AssociatedUserId.Value);
+                if (assocExists || existingDevice.IsTrialConsumed)
+                    return Results.Json(new AuthResponse(false, "A free trial has already been used on this workstation."), statusCode: 403);
+            }
+        }
     }
 
     var trialEnd = DateTime.UtcNow.AddDays(30);
@@ -425,7 +481,6 @@ app.MapPost("/api/auth/sync-offline-user", async (
         MaxDevices = 3
     };
 
-    var existingDevice = await db.Devices.FirstOrDefaultAsync(d => d.HardwareId == hwid);
     if (existingDevice == null && !string.IsNullOrWhiteSpace(hwid))
     {
         existingDevice = new DeviceRegistration
@@ -474,6 +529,7 @@ app.MapPost("/api/auth/sync-offline-user", async (
     });
 
     var remainingHours = (trialEnd - DateTime.UtcNow).TotalHours;
+    var token = tokens.IssueToken(user);
     return Results.Ok(new AuthResponse(
         Success: true,
         Message: "Offline account synchronized with 30-Day Subscription.",
@@ -481,6 +537,7 @@ app.MapPost("/api/auth/sync-offline-user", async (
         Role: user.Role,
         ExpiresAt: trialEnd,
         RemainingHours: Math.Round(remainingHours, 1),
+        Token: token,
         UserId: user.Id
     ));
 });
@@ -491,6 +548,7 @@ app.MapPost("/api/auth/sync-offline-user", async (
 app.MapPost("/api/auth/login", async (
     [FromBody] LoginRequest req,
     ServerDbContext db,
+    AuthTokenService tokens,
     HttpContext http) =>
 {
     if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
@@ -501,16 +559,25 @@ app.MapPost("/api/auth/login", async (
     if (user == null || !PasswordSecurity.VerifyPassword(req.Password, user.PasswordHash))
         return Results.Json(new AuthResponse(false, "Invalid username or password."), statusCode: 401);
 
+    // Automatically upgrade legacy SHA256 hashes to PBKDF2-SHA256
+    if (PasswordSecurity.NeedsRehash(user.PasswordHash))
+    {
+        user.PasswordHash = PasswordSecurity.HashPassword(req.Password);
+    }
+
     var hwid = req.HardwareId?.Trim();
     var machineName = req.MachineName?.Trim() ?? "Workstation";
 
-    // Hardware Block Check
+    // Hardware Block Check — enforce ALL explicit admin/Telegram security blocks (not just "Admin blocked")
+    DeviceRegistration? loginDevice = null;
     if (!string.IsNullOrWhiteSpace(hwid))
     {
-        var device = await db.Devices.FirstOrDefaultAsync(d => d.HardwareId == hwid);
-        if (device != null && device.IsBlocked && device.BlockReason != null && device.BlockReason.Contains("Admin blocked"))
+        loginDevice = await db.Devices.FirstOrDefaultAsync(d => d.HardwareId == hwid);
+        bool isTrialExpiredAutoBlock = loginDevice?.BlockReason != null &&
+                                       loginDevice.BlockReason.Contains("free trial expired", StringComparison.OrdinalIgnoreCase);
+        if (loginDevice != null && loginDevice.IsBlocked && !isTrialExpiredAutoBlock)
         {
-            return Results.Json(new AuthResponse(false, device.BlockReason), statusCode: 403);
+            return Results.Json(new AuthResponse(false, loginDevice.BlockReason ?? "This device has been blocked by the administrator."), statusCode: 403);
         }
     }
 
@@ -536,11 +603,17 @@ app.MapPost("/api/auth/login", async (
         {
             int maxAllowed = effectiveSubscriber.MaxDevices > 0 ? effectiveSubscriber.MaxDevices : 3;
 
+            // Collect ALL user IDs in the shared family subscription pool (primary + all sub-accounts)
+            var familyUserIds = await db.Users
+                .Where(u => u.Id == effectiveSubscriber.Id || u.ParentUserId == effectiveSubscriber.Id)
+                .Select(u => u.Id)
+                .ToListAsync();
+
             if (!string.IsNullOrWhiteSpace(hwid))
             {
-                // Check if device is already registered for this user or family
+                // Check if device is already registered anywhere in this family pool
                 var existingBinding = await db.UserDevices.FirstOrDefaultAsync(ud =>
-                    (ud.UserId == user.Id || ud.UserId == effectiveSubscriber.Id) && ud.HardwareId == hwid && ud.IsActive);
+                    familyUserIds.Contains(ud.UserId) && ud.HardwareId == hwid && ud.IsActive);
 
                 if (existingBinding != null)
                 {
@@ -549,9 +622,9 @@ app.MapPost("/api/auth/login", async (
                 }
                 else
                 {
-                    // New device being added under this user's subscription!
+                    // Count ALL active unique devices across the entire family group
                     var activeCount = await db.UserDevices.CountAsync(ud =>
-                        (ud.UserId == user.Id || ud.UserId == effectiveSubscriber.Id) && ud.IsActive);
+                        familyUserIds.Contains(ud.UserId) && ud.IsActive);
 
                     if (activeCount >= maxAllowed)
                     {
@@ -574,13 +647,12 @@ app.MapPost("/api/auth/login", async (
                     });
                 }
 
-                // Unblock device in Devices table since an active subscriber owns it now!
-                var devReg = await db.Devices.FirstOrDefaultAsync(d => d.HardwareId == hwid);
-                if (devReg != null)
+                // Only clear trial-expired auto-blocks for active subscribers (explicit security blocks were already rejected above)
+                if (loginDevice != null)
                 {
-                    devReg.IsBlocked = false;
-                    devReg.BlockReason = null;
-                    devReg.LastSeenAt = now;
+                    loginDevice.IsBlocked = false;
+                    loginDevice.BlockReason = null;
+                    loginDevice.LastSeenAt = now;
                 }
                 else
                 {
@@ -604,7 +676,8 @@ app.MapPost("/api/auth/login", async (
 
             var hours = (effectiveSubscriber.SubscriptionExpiresAt.Value - now).TotalHours;
             var activeDeviceCount = await db.UserDevices.CountAsync(ud =>
-                (ud.UserId == user.Id || ud.UserId == effectiveSubscriber.Id) && ud.IsActive);
+                familyUserIds.Contains(ud.UserId) && ud.IsActive);
+            var token = tokens.IssueToken(user);
 
             return Results.Ok(new AuthResponse(
                 Success: true,
@@ -613,6 +686,7 @@ app.MapPost("/api/auth/login", async (
                 Role: user.Role,
                 ExpiresAt: effectiveSubscriber.SubscriptionExpiresAt,
                 RemainingHours: Math.Round(hours, 1),
+                Token: token,
                 UserId: user.Id
             ));
         }
@@ -630,12 +704,15 @@ app.MapPost("/api/auth/login", async (
     }
 
     // -------------------------------------------------------------------------
-    // CASE B: FREE TRIAL (24 Hours - Restricted to 1 Registered Device)
+    // CASE B: FREE TRIAL (Restricted to 1 Registered Device)
     // -------------------------------------------------------------------------
     if (user.Status == nameof(UserSubscriptionStatus.Trial))
     {
         if (user.TrialExpiresAt.HasValue && user.TrialExpiresAt.Value > now)
         {
+            if (loginDevice != null && loginDevice.IsBlocked)
+                return Results.Json(new AuthResponse(false, loginDevice.BlockReason ?? "This device is locked."), statusCode: 403);
+
             // Trial can only be used on the original device it was registered on
             if (!string.IsNullOrWhiteSpace(hwid) && !string.IsNullOrWhiteSpace(user.LastLoginHwid) &&
                 !string.Equals(hwid, user.LastLoginHwid, StringComparison.OrdinalIgnoreCase))
@@ -653,6 +730,7 @@ app.MapPost("/api/auth/login", async (
             await db.SaveChangesAsync();
 
             var hours = (user.TrialExpiresAt.Value - now).TotalHours;
+            var token = tokens.IssueToken(user);
             return Results.Ok(new AuthResponse(
                 Success: true,
                 Message: "Login successful (Free Trial - 1 Device).",
@@ -660,6 +738,7 @@ app.MapPost("/api/auth/login", async (
                 Role: user.Role,
                 ExpiresAt: user.TrialExpiresAt,
                 RemainingHours: Math.Round(hours, 1),
+                Token: token,
                 UserId: user.Id
             ));
         }
@@ -736,10 +815,58 @@ app.MapGet("/api/auth/check-approval", async ([FromQuery] string? username, [Fro
 });
 
 // =========================================================================
-// 4. ADMIN DASHBOARD API (Multi-Device & Family Management)
+// 4. ADMIN AUTHENTICATION & DASHBOARD API (Strict Bearer Auth Required)
 // =========================================================================
-app.MapGet("/api/admin/dashboard-stats", async (ServerDbContext db) =>
+app.MapPost("/api/admin/login", async ([FromBody] AdminLoginRequest req, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Password))
+        return Results.BadRequest(new { success = false, message = "Username and password required." });
+
+    var cleanUser = req.Username.Trim().ToLower();
+    var user = await db.Users.FirstOrDefaultAsync(u => u.Username.ToLower() == cleanUser);
+    if (user == null ||
+        !string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase) ||
+        user.Status == nameof(UserSubscriptionStatus.Suspended) ||
+        !PasswordSecurity.VerifyPassword(req.Password, user.PasswordHash))
+    {
+        return Results.Json(new { success = false, message = "Invalid administrator credentials." }, statusCode: 401);
+    }
+
+    if (PasswordSecurity.NeedsRehash(user.PasswordHash))
+    {
+        user.PasswordHash = PasswordSecurity.HashPassword(req.Password);
+        await db.SaveChangesAsync();
+    }
+
+    var token = tokens.IssueToken(user, TimeSpan.FromHours(12));
+    return Results.Ok(new { success = true, token, username = user.Username, role = user.Role });
+});
+
+app.MapPost("/api/admin/change-password", async ([FromBody] JsonElement body, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
+{
+    var admin = await tokens.RequireAdminAsync(http, db);
+    if (admin == null)
+        return Results.Unauthorized();
+
+    var currentPassword = body.TryGetProperty("currentPassword", out var cp) && cp.ValueKind == JsonValueKind.String ? cp.GetString() ?? "" : "";
+    var newPassword = body.TryGetProperty("newPassword", out var np) && np.ValueKind == JsonValueKind.String ? np.GetString() ?? "" : "";
+
+    if (!PasswordSecurity.VerifyPassword(currentPassword, admin.PasswordHash))
+        return Results.Json(new { success = false, message = "Current password is incorrect." }, statusCode: 400);
+
+    if (newPassword.Length < 8)
+        return Results.BadRequest(new { success = false, message = "New password must be at least 8 characters long." });
+
+    admin.PasswordHash = PasswordSecurity.HashPassword(newPassword);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { success = true, message = "Admin password updated successfully! Please sign in again." });
+});
+
+app.MapGet("/api/admin/dashboard-stats", async (HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
+{
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
     var now = DateTime.UtcNow;
     var users = await db.Users.OrderByDescending(u => u.CreatedAt).ToListAsync();
     var allUserDevices = await db.UserDevices.Where(ud => ud.IsActive).ToListAsync();
@@ -840,8 +967,14 @@ app.MapGet("/api/admin/dashboard-stats", async (ServerDbContext db) =>
     });
 });
 
-app.MapPost("/api/admin/extend-subscription", async ([FromBody] SubscriptionUpdateRequest req, ServerDbContext db, TelegramNotifier telegram) =>
+app.MapPost("/api/admin/extend-subscription", async ([FromBody] SubscriptionUpdateRequest req, HttpContext http, ServerDbContext db, TelegramNotifier telegram, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
+    if (req.AddMonths < 1 || req.AddMonths > 120)
+        return Results.BadRequest(new { success = false, message = "AddMonths must be between 1 and 120." });
+
     var user = await db.Users.FindAsync(req.UserId);
     if (user == null) return Results.NotFound();
 
@@ -880,10 +1013,15 @@ app.MapPost("/api/admin/extend-subscription", async ([FromBody] SubscriptionUpda
     return Results.Ok(new { success = true, newExpiresAt = user.SubscriptionExpiresAt });
 });
 
-app.MapPost("/api/admin/extend-trial", async ([FromBody] JsonElement body, ServerDbContext db) =>
+app.MapPost("/api/admin/extend-trial", async ([FromBody] JsonElement body, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     int userId = body.GetProperty("userId").GetInt32();
     int addDays = body.GetProperty("addDays").GetInt32();
+    if (addDays < 1 || addDays > 365)
+        return Results.BadRequest(new { success = false, message = "addDays must be between 1 and 365." });
 
     var user = await db.Users.FindAsync(userId);
     if (user == null) return Results.NotFound();
@@ -910,8 +1048,11 @@ app.MapPost("/api/admin/extend-trial", async ([FromBody] JsonElement body, Serve
     return Results.Ok(new { success = true, newTrialExpiresAt = user.TrialExpiresAt });
 });
 
-app.MapPost("/api/admin/block-device", async ([FromBody] BlockDeviceRequest req, ServerDbContext db) =>
+app.MapPost("/api/admin/block-device", async ([FromBody] BlockDeviceRequest req, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     var device = await db.Devices.FirstOrDefaultAsync(d => d.HardwareId == req.HardwareId);
     if (device == null)
     {
@@ -935,8 +1076,11 @@ app.MapPost("/api/admin/block-device", async ([FromBody] BlockDeviceRequest req,
 });
 
 // Unlink a device to free up a slot out of 3
-app.MapPost("/api/admin/unlink-device", async ([FromBody] UnlinkDeviceRequest req, ServerDbContext db) =>
+app.MapPost("/api/admin/unlink-device", async ([FromBody] UnlinkDeviceRequest req, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     var binding = await db.UserDevices.FirstOrDefaultAsync(ud => ud.UserId == req.UserId && ud.HardwareId == req.HardwareId && ud.IsActive);
     if (binding == null) return Results.NotFound(new { success = false, message = "Device binding not found." });
 
@@ -947,8 +1091,11 @@ app.MapPost("/api/admin/unlink-device", async ([FromBody] UnlinkDeviceRequest re
 });
 
 // Create a Family Member sub-user under a primary subscription
-app.MapPost("/api/admin/create-family-member", async ([FromBody] CreateFamilyMemberRequest req, ServerDbContext db) =>
+app.MapPost("/api/admin/create-family-member", async ([FromBody] CreateFamilyMemberRequest req, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     var parent = await db.Users.FindAsync(req.ParentUserId);
     if (parent == null) return Results.NotFound(new { success = false, message = "Parent user not found." });
 
@@ -983,8 +1130,11 @@ app.MapPost("/api/admin/create-family-member", async ([FromBody] CreateFamilyMem
 });
 
 // Remove a family sub-account
-app.MapPost("/api/admin/remove-family-member", async ([FromBody] JsonElement body, ServerDbContext db) =>
+app.MapPost("/api/admin/remove-family-member", async ([FromBody] JsonElement body, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     int subUserId = body.GetProperty("subUserId").GetInt32();
     var subUser = await db.Users.FindAsync(subUserId);
     if (subUser == null || !subUser.ParentUserId.HasValue)
@@ -1000,8 +1150,11 @@ app.MapPost("/api/admin/remove-family-member", async ([FromBody] JsonElement bod
 });
 
 // Admin: Delete any user account (cleans up family members, device bindings, and frees up HWIDs)
-app.MapPost("/api/admin/delete-user", async ([FromBody] JsonElement body, ServerDbContext db) =>
+app.MapPost("/api/admin/delete-user", async ([FromBody] JsonElement body, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     if (!body.TryGetProperty("userId", out var uidProp) || !uidProp.TryGetInt32(out var userId))
         return Results.BadRequest(new { success = false, message = "Valid userId required." });
 
@@ -1033,7 +1186,14 @@ app.MapPost("/api/admin/delete-user", async ([FromBody] JsonElement body, Server
         dev.IsTrialConsumed = false;
     }
 
-    // 4. Remove user
+    // 4. Remove user & clear stale Telegram approval caches
+    TelegramPollingService.ApprovedUsersCache.TryRemove(user.Username, out _);
+    TelegramPollingService.RejectedUsersCache.TryRemove(user.Username, out _);
+    foreach (var fm in familyMembers)
+    {
+        TelegramPollingService.ApprovedUsersCache.TryRemove(fm.Username, out _);
+        TelegramPollingService.RejectedUsersCache.TryRemove(fm.Username, out _);
+    }
     db.Users.Remove(user);
     await db.SaveChangesAsync();
 
@@ -1041,27 +1201,15 @@ app.MapPost("/api/admin/delete-user", async ([FromBody] JsonElement body, Server
 });
 
 // =========================================================================
-// 4.5 CLIENT-FACING FAMILY / TEAM MANAGEMENT (Only for Subscribed Users)
+// 4.5 CLIENT-FACING FAMILY / TEAM MANAGEMENT (Authenticated Bearer Token Only)
 // =========================================================================
 
-app.MapGet("/api/user/family-members", async ([FromQuery] string? parentUsername, [FromQuery] int? parentUserId, ServerDbContext db) =>
+app.MapGet("/api/user/family-members", async (HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
-    if (string.IsNullOrWhiteSpace(parentUsername) && !parentUserId.HasValue)
-        return Results.BadRequest(new { success = false, message = "Parent identifier required." });
-
-    ServerUser? parent = null;
-    if (!string.IsNullOrWhiteSpace(parentUsername))
-    {
-        var clean = parentUsername.Trim().ToLower();
-        parent = await db.Users.FirstOrDefaultAsync(u => u.Username.ToLower() == clean);
-    }
-    if (parent == null && parentUserId.HasValue && parentUserId.Value > 0)
-    {
-        parent = await db.Users.FindAsync(parentUserId.Value);
-    }
-
+    // SECURITY: Derive parent strictly from verified Bearer token — NEVER from caller-supplied username/id!
+    var parent = await tokens.RequireAuthenticatedUserAsync(http, db);
     if (parent == null)
-        return Results.NotFound(new { success = false, message = "User not found." });
+        return Results.Unauthorized();
 
     bool isSubscribed = (parent.Status == nameof(UserSubscriptionStatus.Subscribed) &&
                          parent.SubscriptionExpiresAt.HasValue &&
@@ -1092,27 +1240,16 @@ app.MapGet("/api/user/family-members", async ([FromQuery] string? parentUsername
     });
 });
 
-app.MapPost("/api/user/create-family-member", async ([FromBody] JsonElement body, ServerDbContext db) =>
+app.MapPost("/api/user/create-family-member", async ([FromBody] JsonElement body, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
-    string parentUsername = body.TryGetProperty("parentUsername", out var pu) && pu.ValueKind == JsonValueKind.String ? pu.GetString() ?? "" : "";
-    int? parentUserId = body.TryGetProperty("parentUserId", out var pid) && pid.ValueKind == JsonValueKind.Number && pid.TryGetInt32(out var idVal) ? idVal : null;
+    // SECURITY: Derive parent strictly from verified Bearer token!
+    var parent = await tokens.RequireAuthenticatedUserAsync(http, db);
+    if (parent == null)
+        return Results.Unauthorized();
+
     string newUsername = body.TryGetProperty("username", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() ?? "" : "";
     string newPassword = body.TryGetProperty("password", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? "" : "";
     string email = body.TryGetProperty("email", out var em) && em.ValueKind == JsonValueKind.String ? em.GetString() ?? "" : "";
-
-    ServerUser? parent = null;
-    if (!string.IsNullOrWhiteSpace(parentUsername))
-    {
-        var clean = parentUsername.Trim().ToLower();
-        parent = await db.Users.FirstOrDefaultAsync(user => user.Username.ToLower() == clean);
-    }
-    if (parent == null && parentUserId.HasValue && parentUserId.Value > 0)
-    {
-        parent = await db.Users.FindAsync(parentUserId.Value);
-    }
-
-    if (parent == null)
-        return Results.NotFound(new { success = false, message = "User account not found." });
 
     // CRITICAL: Only Subscribed users (or Admin) can create sub-accounts!
     bool isSubscribed = (parent.Status == nameof(UserSubscriptionStatus.Subscribed) &&
@@ -1138,8 +1275,8 @@ app.MapPost("/api/user/create-family-member", async ([FromBody] JsonElement body
     if (cleanUsername.Length < 3)
         return Results.BadRequest(new { success = false, message = "Username must be at least 3 characters." });
 
-    if (newPassword.Length < 4)
-        return Results.BadRequest(new { success = false, message = "Password must be at least 4 characters." });
+    if (newPassword.Length < 6)
+        return Results.BadRequest(new { success = false, message = "Password must be at least 6 characters." });
 
     if (await db.Users.AnyAsync(u => u.Username.ToLower() == cleanUsername.ToLower()))
         return Results.Conflict(new { success = false, message = $"Username '@{cleanUsername}' is already taken." });
@@ -1183,25 +1320,14 @@ app.MapPost("/api/user/create-family-member", async ([FromBody] JsonElement body
     });
 });
 
-app.MapPost("/api/user/remove-family-member", async ([FromBody] JsonElement body, ServerDbContext db) =>
+app.MapPost("/api/user/remove-family-member", async ([FromBody] JsonElement body, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
-    string parentUsername = body.TryGetProperty("parentUsername", out var pu) && pu.ValueKind == JsonValueKind.String ? pu.GetString() ?? "" : "";
-    int? parentUserId = body.TryGetProperty("parentUserId", out var pid) && pid.ValueKind == JsonValueKind.Number && pid.TryGetInt32(out var idVal) ? idVal : null;
-    int subUserId = body.TryGetProperty("subUserId", out var sid) && sid.ValueKind == JsonValueKind.Number && sid.TryGetInt32(out var sVal) ? sVal : 0;
-
-    ServerUser? parent = null;
-    if (!string.IsNullOrWhiteSpace(parentUsername))
-    {
-        var clean = parentUsername.Trim().ToLower();
-        parent = await db.Users.FirstOrDefaultAsync(user => user.Username.ToLower() == clean);
-    }
-    if (parent == null && parentUserId.HasValue && parentUserId.Value > 0)
-    {
-        parent = await db.Users.FindAsync(parentUserId.Value);
-    }
-
+    // SECURITY: Derive parent strictly from verified Bearer token!
+    var parent = await tokens.RequireAuthenticatedUserAsync(http, db);
     if (parent == null)
-        return Results.NotFound(new { success = false, message = "User not found." });
+        return Results.Unauthorized();
+
+    int subUserId = body.TryGetProperty("subUserId", out var sid) && sid.ValueKind == JsonValueKind.Number && sid.TryGetInt32(out var sVal) ? sVal : 0;
 
     var subUser = await db.Users.FindAsync(subUserId);
     if (subUser == null || subUser.ParentUserId != parent.Id)
@@ -1219,8 +1345,8 @@ app.MapPost("/api/user/remove-family-member", async ([FromBody] JsonElement body
 // 5. AUTO-UPDATE & APP RELEASE ENDPOINTS
 // =========================================================================
 
-// Public endpoint: Check for updates
-app.MapGet("/api/app/check-update", async ([FromQuery] string? currentVersion, ServerDbContext db, HttpContext http) =>
+// Public endpoint: Check for updates (NEVER trusts http.Request.Host; includes SHA256 FileHash)
+app.MapGet("/api/app/check-update", async ([FromQuery] string? currentVersion, ServerDbContext db, IConfiguration config) =>
 {
     var latest = await db.AppReleases.Where(r => r.IsActive).OrderByDescending(r => r.PublishedAt).FirstOrDefaultAsync();
     var currStr = (currentVersion ?? "2.5.0").TrimStart('v', 'V');
@@ -1239,7 +1365,11 @@ app.MapGet("/api/app/check-update", async ([FromQuery] string? currentVersion, S
     var downloadUrl = latest?.DownloadUrl ?? "/downloads/SupportToolKit.exe";
     if (!downloadUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
     {
-        downloadUrl = $"{http.Request.Scheme}://{http.Request.Host}{downloadUrl}";
+        var configuredBase = config["PublicBaseUrl"]?.TrimEnd('/');
+        if (!string.IsNullOrWhiteSpace(configuredBase))
+        {
+            downloadUrl = $"{configuredBase}{(downloadUrl.StartsWith('/') ? downloadUrl : "/" + downloadUrl)}";
+        }
     }
 
     return Results.Ok(new CheckUpdateResponse(
@@ -1250,28 +1380,44 @@ app.MapGet("/api/app/check-update", async ([FromQuery] string? currentVersion, S
         ReleaseNotes: latest?.ReleaseNotes ?? "No update notes available.",
         IsMandatory: latest?.IsMandatory ?? false,
         FileSize: latest?.FileSize ?? 0,
-        PublishedAt: latest?.PublishedAt.ToString("yyyy-MM-dd HH:mm UTC") ?? DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm UTC")
+        PublishedAt: latest?.PublishedAt.ToString("yyyy-MM-dd HH:mm UTC") ?? DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm UTC"),
+        FileHash: latest?.FileHash
     ));
 });
 
 // Admin endpoint: Get current release metadata
-app.MapGet("/api/admin/latest-release", async (ServerDbContext db) =>
+app.MapGet("/api/admin/latest-release", async (HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     var latest = await db.AppReleases.Where(r => r.IsActive).OrderByDescending(r => r.PublishedAt).FirstOrDefaultAsync();
     return Results.Ok(latest ?? new AppRelease { Version = "2.5.0", ReleaseNotes = "Initial Release" });
 });
 
 // Admin endpoint: Publish release via metadata / URL
-app.MapPost("/api/admin/publish-release", async ([FromBody] PublishReleaseRequest req, ServerDbContext db) =>
+app.MapPost("/api/admin/publish-release", async ([FromBody] PublishReleaseRequest req, HttpContext http, ServerDbContext db, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     if (string.IsNullOrWhiteSpace(req.Version))
         return Results.BadRequest(new { success = false, message = "Version number is required." });
+
+    var cleanUrl = req.DownloadUrl?.Trim() ?? "/downloads/SupportToolKit.exe";
+    bool isSafeRelative = cleanUrl.StartsWith("/downloads/", StringComparison.OrdinalIgnoreCase) && !cleanUrl.Contains("..");
+    bool isSafeHttps = Uri.TryCreate(cleanUrl, UriKind.Absolute, out var parsedUri) &&
+                       string.Equals(parsedUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+
+    if (!isSafeRelative && !isSafeHttps)
+        return Results.BadRequest(new { success = false, message = "DownloadUrl must be a /downloads/ relative path or an HTTPS URL." });
 
     var release = new AppRelease
     {
         Version = req.Version.Trim(),
         ReleaseNotes = req.ReleaseNotes?.Trim() ?? string.Empty,
-        DownloadUrl = req.DownloadUrl?.Trim() ?? "/downloads/SupportToolKit.exe",
+        DownloadUrl = cleanUrl,
+        FileHash = string.IsNullOrWhiteSpace(req.FileHash) ? null : req.FileHash.Trim().ToUpperInvariant(),
         IsMandatory = req.IsMandatory,
         PublishedAt = DateTime.UtcNow,
         IsActive = true
@@ -1284,8 +1430,11 @@ app.MapPost("/api/admin/publish-release", async ([FromBody] PublishReleaseReques
 });
 
 // Admin endpoint: Upload new SupportToolKit.exe file directly to server
-app.MapPost("/api/admin/upload-release-file", async (HttpRequest request, ServerDbContext db, IWebHostEnvironment env) =>
+app.MapPost("/api/admin/upload-release-file", async (HttpContext http, HttpRequest request, ServerDbContext db, IWebHostEnvironment env, AuthTokenService tokens) =>
 {
+    if (await tokens.RequireAdminAsync(http, db) == null)
+        return Results.Unauthorized();
+
     if (!request.HasFormContentType)
         return Results.BadRequest(new { success = false, message = "Multipart form data expected." });
 
@@ -1298,19 +1447,32 @@ app.MapPost("/api/admin/upload-release-file", async (HttpRequest request, Server
     if (file == null || file.Length == 0)
         return Results.BadRequest(new { success = false, message = "Executable file is required." });
 
+    if (!file.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        return Results.BadRequest(new { success = false, message = "Only .exe release binaries are allowed." });
+
     if (string.IsNullOrWhiteSpace(version))
         return Results.BadRequest(new { success = false, message = "Version number is required." });
+
+    // Validate PE header magic bytes ("MZ") before overwriting live binary
+    using (var headerStream = file.OpenReadStream())
+    {
+        byte[] magic = new byte[2];
+        if (await headerStream.ReadAsync(magic.AsMemory(0, 2)) < 2 || magic[0] != 0x4D || magic[1] != 0x5A)
+            return Results.BadRequest(new { success = false, message = "Invalid Windows executable (missing MZ header)." });
+    }
 
     var downloadsFolder = Path.Combine(env.WebRootPath ?? Path.Combine(AppContext.BaseDirectory, "wwwroot"), "downloads");
     Directory.CreateDirectory(downloadsFolder);
 
     var targetFilePath = Path.Combine(downloadsFolder, "SupportToolKit.exe");
+    var tempFilePath = Path.Combine(downloadsFolder, $"SupportToolKit_{Guid.NewGuid():N}.tmp");
 
-    // Copy uploaded file
-    using (var stream = new FileStream(targetFilePath, FileMode.Create))
+    // Atomic write via temp file
+    using (var stream = new FileStream(tempFilePath, FileMode.CreateNew))
     {
         await file.CopyToAsync(stream);
     }
+    File.Move(tempFilePath, targetFilePath, overwrite: true);
 
     // Compute SHA256 and size
     string hashHex;

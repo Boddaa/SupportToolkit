@@ -28,5 +28,22 @@ TestResults/
 .DS_Store
 Thumbs.db
 
-# Publish output
+# Publish output & archives
 publish/
+publish_new/
+publish_v2/
+publish_standalone/
+*.zip
+
+# Local databases & secrets
+*.db
+*.db-shm
+*.db-wal
+telegram.enc
+appsettings.Production.json
+appsettings.Local.json
+appsettings.Development.json
+NetworkDiscoveryTool.Server/appsettings.json
+NetworkDiscoveryTool.Server/publish_standalone/appsettings.json
+NetworkDiscoveryTool.Server/appsettings.json
+NetworkDiscoveryTool.UI/appsettings.json

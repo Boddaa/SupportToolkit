@@ -278,6 +278,10 @@ public sealed partial class CameraDiscoveryViewModel : ObservableObject
             if (activeNic != null) targetIfName = activeNic.Name;
         }
 
+        // Sanitize adapter name to prevent netsh argument/quote injection
+        targetIfName = targetIfName.Replace("\"", "").Replace("&", "").Replace("|", "").Replace(";", "").Trim();
+        if (string.IsNullOrWhiteSpace(targetIfName)) targetIfName = "Ethernet";
+
         StatusText = $"Adding secondary IP {newHostIp} to '{targetIfName}'...";
 
         try
@@ -319,11 +323,19 @@ public sealed partial class CameraDiscoveryViewModel : ObservableObject
     public void OpenWebUi(DiscoveredCamera? cam)
     {
         if (cam == null || string.IsNullOrWhiteSpace(cam.WebUrl)) return;
+        // SECURITY: Validate strict http/https scheme & valid IP/port before elevated ShellExecute
+        if (!Uri.TryCreate(cam.WebUrl, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+            !System.Net.IPAddress.TryParse(uri.Host, out _))
+        {
+            WpfMessageBox.Show("Blocked unsafe camera Web URL.", "Security Warning", WpfMessageBoxButton.OK, WpfMessageBoxImage.Warning);
+            return;
+        }
         try
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = cam.WebUrl,
+                FileName = uri.AbsoluteUri,
                 UseShellExecute = true
             });
         }

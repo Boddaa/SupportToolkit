@@ -425,7 +425,9 @@
             </div>
             <div style="display: flex; gap: 8px;">
                 <button class="btn btn-indigo" onclick="openReleaseModal()">🚀 App Releases &amp; Auto-Update</button>
+                <button class="btn" onclick="changeAdminPassword()">🔑 Change Password</button>
                 <button class="btn" onclick="fetchDashboardData()">🔄 Refresh</button>
+                <button class="btn btn-danger" onclick="adminLogout()">🚪 Logout</button>
             </div>
         </header>
 
@@ -578,13 +580,149 @@
                             </div>
                         </div>
 
+                        <!-- Admin Login Gate Overlay -->
+                        <div id="adminLoginOverlay" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center;">
+                            <div style="background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 32px; width: 380px; max-width: 92vw; box-shadow: 0 25px 50px rgba(0,0,0,0.5);">
+                                <h2 style="margin: 0 0 6px 0; font-size: 20px; color: #f8fafc;">🔒 Admin Authentication</h2>
+                                <p style="margin: 0 0 20px 0; font-size: 13px; color: #94a3b8;">Sign in with your administrator credentials to manage licenses and releases.</p>
+                                <form id="adminLoginForm" onsubmit="submitAdminLogin(event)">
+                                    <div style="margin-bottom: 14px;">
+                                        <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 6px;">Admin Username</label>
+                                        <input id="adminLoginUser" type="text" autocomplete="username" required
+                                            style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 14px;" />
+                                    </div>
+                                    <div style="margin-bottom: 16px;">
+                                        <label style="display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 6px;">Password</label>
+                                        <input id="adminLoginPass" type="password" autocomplete="current-password" required
+                                            style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 14px;" />
+                                    </div>
+                                    <div id="adminLoginError" style="display: none; color: #f87171; font-size: 12px; margin-bottom: 12px;"></div>
+                                    <button id="adminLoginBtn" type="submit" class="btn btn-indigo" style="width: 100%; padding: 11px; font-weight: 700;">Sign In</button>
+                                </form>
+                            </div>
+                        </div>
+
                         <script>
                             let allUsers = [];
                             let currentModalUserId = null;
 
-                            async function fetchDashboardData() {
+                            function getAdminToken() {
+                                return sessionStorage.getItem('stk_admin_token') || '';
+                            }
+
+                            function showAdminLogin(errorMsg) {
+                                const overlay = document.getElementById('adminLoginOverlay');
+                                if (overlay) overlay.style.display = 'flex';
+                                const errEl = document.getElementById('adminLoginError');
+                                if (errEl) {
+                                    errEl.textContent = errorMsg || '';
+                                    errEl.style.display = errorMsg ? 'block' : 'none';
+                                }
+                            }
+
+                            function hideAdminLogin() {
+                                const overlay = document.getElementById('adminLoginOverlay');
+                                if (overlay) overlay.style.display = 'none';
+                            }
+
+                            function adminLogout() {
+                                sessionStorage.removeItem('stk_admin_token');
+                                allUsers = [];
+                                currentModalUserId = null;
+                                showAdminLogin('');
+                            }
+
+                            async function changeAdminPassword() {
+                                const currentPassword = prompt('Enter your CURRENT admin password:');
+                                if (!currentPassword) return;
+                                const newPassword = prompt('Enter your NEW admin password (min 8 characters):');
+                                if (!newPassword) return;
+                                if (newPassword.length < 8) {
+                                    alert('New password must be at least 8 characters.');
+                                    return;
+                                }
+                                const confirmPassword = prompt('Confirm your NEW admin password:');
+                                if (newPassword !== confirmPassword) {
+                                    alert('Passwords do not match.');
+                                    return;
+                                }
                                 try {
-                                    const res = await fetch('/api/admin/dashboard-stats');
+                                    const res = await adminFetch('/api/admin/change-password', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ currentPassword, newPassword })
+                                    });
+                                    const data = await res.json().catch(() => ({}));
+                                    if (res.ok && data.success) {
+                                        alert(data.message || 'Password updated! Please log in with your new password.');
+                                        adminLogout();
+                                    } else {
+                                        alert(data.message || 'Failed to change password.');
+                                    }
+                                } catch (e) {
+                                    alert('Error: ' + e.message);
+                                }
+                            }
+
+                            async function submitAdminLogin(ev) {
+                                ev.preventDefault();
+                                const btn = document.getElementById('adminLoginBtn');
+                                const errEl = document.getElementById('adminLoginError');
+                                const username = document.getElementById('adminLoginUser').value.trim();
+                                const password = document.getElementById('adminLoginPass').value;
+
+                                btn.disabled = true;
+                                errEl.style.display = 'none';
+
+                                try {
+                                    const res = await fetch('/api/admin/login', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ username, password })
+                                    });
+                                    const data = await res.json().catch(() => ({}));
+                                    if (res.ok && data.success && data.token) {
+                                        sessionStorage.setItem('stk_admin_token', data.token);
+                                        document.getElementById('adminLoginPass').value = '';
+                                        hideAdminLogin();
+                                        await fetchDashboardData();
+                                    } else {
+                                        errEl.textContent = data.message || 'Invalid credentials.';
+                                        errEl.style.display = 'block';
+                                    }
+                                } catch (e) {
+                                    errEl.textContent = 'Connection failed: ' + e.message;
+                                    errEl.style.display = 'block';
+                                } finally {
+                                    btn.disabled = false;
+                                }
+                            }
+
+                            async function adminFetch(url, options = {}) {
+                                const token = getAdminToken();
+                                if (!token) {
+                                    showAdminLogin('');
+                                    throw new Error('Authentication required');
+                                }
+                                const headers = Object.assign({}, options.headers || {}, {
+                                    'Authorization': 'Bearer ' + token
+                                });
+                                const res = await fetch(url, Object.assign({}, options, { headers }));
+                                if (res.status === 401 || res.status === 403) {
+                                    sessionStorage.removeItem('stk_admin_token');
+                                    showAdminLogin('Session expired or unauthorized. Please sign in again.');
+                                    throw new Error('Unauthorized');
+                                }
+                                return res;
+                            }
+
+                            async function fetchDashboardData() {
+                                if (!getAdminToken()) {
+                                    showAdminLogin('');
+                                    return;
+                                }
+                                try {
+                                    const res = await adminFetch('/api/admin/dashboard-stats');
                                     if (!res.ok) throw new Error('Failed to load stats');
                                     const data = await res.json();
 
@@ -620,8 +758,9 @@
 
                                     const isFamily = u.isFamily;
                                     const devices = u.devices || [];
-                                    const devCount = u.devicesCount || 0;
-                                    const maxDev = u.maxDevices || 3;
+                                    const devCount = Number(u.devicesCount) || 0;
+                                    const maxDev = Number(u.maxDevices) || 3;
+                                    const uid = Number(u.id) || 0;
 
                                     return `
                     <tr>
@@ -631,11 +770,11 @@
                             <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(u.email || 'No email')}</div>
                         </td>
                         <td>
-                            <span class="badge ${badgeClass}">${u.status}</span>
+                            <span class="badge ${badgeClass}">${escapeHtml(u.status)}</span>
                         </td>
                         <td>
-                            <strong>${u.remainingText}</strong>
-                            <div style="font-size: 11px; color: var(--text-muted);">${u.expiresAtText}</div>
+                            <strong>${escapeHtml(u.remainingText)}</strong>
+                            <div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(u.expiresAtText)}</div>
                         </td>
                         <td>
                             <div style="display: flex; align-items: center; gap: 8px;">
@@ -645,20 +784,20 @@
                             </div>
                             <div style="font-size: 11px; color: var(--text-muted); margin-top: 3px;">
                                 ${devices.length > 0
-                                            ? devices.map(d => `<span class="device-pill">${escapeHtml(d.machineName || 'PC')} (${d.hardwareId.substring(0, 10)}...)</span>`).join(' ')
+                                            ? devices.map(d => `<span class="device-pill">${escapeHtml(d.machineName || 'PC')} (${escapeHtml((d.hardwareId || '').substring(0, 10))}...)</span>`).join(' ')
                                             : '<span style="color: #64748b;">No devices bound yet</span>'}
                             </div>
                         </td>
                         <td>
-                            <div style="font-size: 12px;">${u.createdAtText}</div>
+                            <div style="font-size: 12px;">${escapeHtml(u.createdAtText)}</div>
                             <div style="font-size: 11px; color: var(--text-muted); font-family: monospace;">${escapeHtml(u.lastLoginHwid || 'N/A')}</div>
                         </td>
                         <td class="actions-cell">
-                            <button class="btn btn-settings btn-sm" onclick="openUserSettings(${u.id})">⚙️ Settings &amp; Family</button>
-                            <button class="btn btn-success btn-sm" onclick="extendSubscription(${u.id}, 1)">+1M</button>
-                            <button class="btn btn-success btn-sm" onclick="extendSubscription(${u.id}, 3)">+3M</button>
-                            ${u.lastLoginHwid ? `<button class="btn btn-danger btn-sm" onclick="blockDevice('${u.lastLoginHwid}', true)">Block</button>` : ''}
-                            ${u.role !== 'Admin' && u.id !== 1 ? `<button class="btn btn-danger btn-sm" onclick="deleteUserAccount(${u.id}, '${escapeHtml(u.username)}')">🗑️ Delete</button>` : ''}
+                            <button class="btn btn-settings btn-sm" data-action="settings" data-uid="${uid}">⚙️ Settings &amp; Family</button>
+                            <button class="btn btn-success btn-sm" data-action="extend" data-uid="${uid}" data-months="1">+1M</button>
+                            <button class="btn btn-success btn-sm" data-action="extend" data-uid="${uid}" data-months="3">+3M</button>
+                            ${u.lastLoginHwid ? `<button class="btn btn-danger btn-sm" data-action="block" data-hwid="${escapeHtml(u.lastLoginHwid)}">Block</button>` : ''}
+                            ${u.role !== 'Admin' && uid !== 1 ? `<button class="btn btn-danger btn-sm" data-action="delete" data-uid="${uid}" data-username="${escapeHtml(u.username)}">🗑️ Delete</button>` : ''}
                         </td>
                     </tr>
                 `;
@@ -675,6 +814,26 @@
                                 renderTable(filtered);
                             }
 
+                            // Delegated event listener — eliminates ALL inline JS string interpolation XSS risks
+                            document.addEventListener('click', (ev) => {
+                                const btn = ev.target.closest('button[data-action]');
+                                if (!btn) return;
+                                const action = btn.dataset.action;
+                                if (action === 'settings') {
+                                    openUserSettings(Number(btn.dataset.uid));
+                                } else if (action === 'extend') {
+                                    extendSubscription(Number(btn.dataset.uid), Number(btn.dataset.months));
+                                } else if (action === 'block') {
+                                    blockDevice(btn.dataset.hwid, true);
+                                } else if (action === 'delete') {
+                                    deleteUserAccount(Number(btn.dataset.uid), btn.dataset.username);
+                                } else if (action === 'unlink') {
+                                    unlinkDevice(Number(btn.dataset.uid), btn.dataset.hwid);
+                                } else if (action === 'remove-family') {
+                                    removeFamilyMember(Number(btn.dataset.subid), btn.dataset.username);
+                                }
+                            });
+
                             // =====================================================================
                             // MODAL LOGIC: USER SETTINGS (DEVICES + SUBSCRIPTION + FAMILY)
                             // =====================================================================
@@ -690,7 +849,7 @@
                                     let badgeClass = 'badge-expired';
                                     if (user.status === 'Subscribed') badgeClass = 'badge-active';
                                     else if (user.status === 'Trial') badgeClass = 'badge-trial';
-                                    document.getElementById('modalStatusBadge').innerHTML = `<span class="badge ${badgeClass}">${user.status}</span>`;
+                                    document.getElementById('modalStatusBadge').innerHTML = `<span class="badge ${badgeClass}">${escapeHtml(user.status)}</span>`;
 
                                     // Time & Expiry
                                     document.getElementById('modalTimeRemaining').textContent = user.remainingText;
@@ -712,7 +871,7 @@
                                             devContainer.innerHTML = '<p style="color: var(--text-muted); font-size: 12px; padding: 6px 0;">No machines currently active. When the user logs in from any computer, it will automatically occupy a slot.</p>';
                                         } else {
                 devContainer.innerHTML = `
-                                                < table style = "width: 100%;" >
+                    <table style="width: 100%;">
                         <thead>
                             <tr>
                                 <th>Machine</th>
@@ -726,9 +885,9 @@
                                 <tr>
                                     <td><strong>${escapeHtml(d.machineName || 'Workstation')}</strong></td>
                                     <td><span style="font-family: monospace; font-size: 11px;">${escapeHtml(d.hardwareId)}</span></td>
-                                    <td style="font-size: 11px; color: var(--text-muted);">${d.boundAt}</td>
+                                    <td style="font-size: 11px; color: var(--text-muted);">${escapeHtml(d.boundAt)}</td>
                                     <td>
-                                        <button class="btn btn-danger btn-sm" onclick="unlinkDevice(${user.id}, '${d.hardwareId}')">Unlink Slot</button>
+                                        <button class="btn btn-danger btn-sm" data-action="unlink" data-uid="${Number(user.id) || 0}" data-hwid="${escapeHtml(d.hardwareId)}">Unlink Slot</button>
                                     </td>
                                 </tr>
                             `).join('')}
@@ -738,7 +897,6 @@
             }
 
             // Family Section
-            const familyBox = document.getElementById('familySectionBox');
             const familyMembers = user.familyMembers || [];
 
             if (user.isFamily) {
@@ -773,9 +931,9 @@
                                 ${familyMembers.map(f => `
                                     <tr>
                                         <td><strong>@${escapeHtml(f.username)}</strong></td>
-                                        <td style="font-size: 11px; color: var(--text-muted);">${f.createdAtText}</td>
+                                        <td style="font-size: 11px; color: var(--text-muted);">${escapeHtml(f.createdAtText)}</td>
                                         <td>
-                                            <button class="btn btn-danger btn-sm" onclick="removeFamilyMember(${f.id}, '${escapeHtml(f.username)}')">Remove Member</button>
+                                            <button class="btn btn-danger btn-sm" data-action="remove-family" data-subid="${Number(f.id) || 0}" data-username="${escapeHtml(f.username)}">Remove Member</button>
                                         </td>
                                     </tr>
                                 `).join('')}
@@ -807,7 +965,7 @@
                 return;
             }
 
-            const res = await fetch('/api/admin/create-family-member', {
+            const res = await adminFetch('/api/admin/create-family-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -830,7 +988,7 @@
         async function removeFamilyMember(subUserId, username) {
             if (!confirm(`Remove family sub-account @${username}?`)) return;
 
-            const res = await fetch('/api/admin/remove-family-member', {
+            const res = await adminFetch('/api/admin/remove-family-member', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ subUserId: subUserId })
@@ -847,7 +1005,7 @@
 
         async function unlinkDevice(userId, hardwareId) {
             if (!confirm(`Unlink this device (${hardwareId}) and free up the slot?`)) return;
-            const res = await fetch('/api/admin/unlink-device', {
+            const res = await adminFetch('/api/admin/unlink-device', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: userId, hardwareId: hardwareId })
@@ -862,7 +1020,7 @@
 
         async function deleteUserAccount(userId, username) {
             if (!confirm(`Permanently delete account @${username}?\nThis will remove the user, any child family members, and free up all bound devices.`)) return;
-            const res = await fetch('/api/admin/delete-user', {
+            const res = await adminFetch('/api/admin/delete-user', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: userId })
@@ -878,7 +1036,7 @@
 
         async function extendSubscription(userId, months) {
             if (!confirm(`Add ${months} month(s) subscription to this account?`)) return;
-            const res = await fetch('/api/admin/extend-subscription', {
+            const res = await adminFetch('/api/admin/extend-subscription', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: userId, addMonths: months })
@@ -891,7 +1049,7 @@
 
         async function extendTrial(userId, days) {
             if (!confirm(`Extend trial by ${days} day(s)?`)) return;
-            const res = await fetch('/api/admin/extend-trial', {
+            const res = await adminFetch('/api/admin/extend-trial', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: userId, addDays: days })
@@ -904,7 +1062,7 @@
 
         async function blockDevice(hwid, block) {
             if (!confirm(`Are you sure you want to ${block ? 'BLOCK' : 'UNBLOCK'} device ${hwid}?`)) return;
-            const res = await fetch('/api/admin/block-device', {
+            const res = await adminFetch('/api/admin/block-device', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ hardwareId: hwid, block: block, reason: 'Admin blocked from dashboard' })
@@ -922,7 +1080,7 @@
 
         async function openReleaseModal() {
             try {
-                const res = await fetch('/api/admin/latest-release');
+                const res = await adminFetch('/api/admin/latest-release');
                 if (res.ok) {
                     const rel = await res.json();
                     document.getElementById('currentLiveVersionText').textContent = `v${rel.version || '2.5.0'}`;
@@ -978,7 +1136,7 @@
             uploadBtn.textContent = '⏳ Uploading Executable... Please wait';
 
             try {
-                const res = await fetch('/api/admin/upload-release-file', {
+                const res = await adminFetch('/api/admin/upload-release-file', {
                     method: 'POST',
                     body: formData
                 });
@@ -1009,7 +1167,7 @@
                 return;
             }
 
-            const res = await fetch('/api/admin/publish-release', {
+            const res = await adminFetch('/api/admin/publish-release', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1032,11 +1190,16 @@
 
         function escapeHtml(text) {
             const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
-            return (text || '').replace(/[&<>"']/g, m => map[m]);
+            return String(text == null ? '' : text).replace(/[&<>"']/g, m => map[m]);
         }
 
-        fetchDashboardData();
-        setInterval(fetchDashboardData, 30000);
+        if (getAdminToken()) {
+            hideAdminLogin();
+            fetchDashboardData();
+        } else {
+            showAdminLogin('');
+        }
+        setInterval(() => { if (getAdminToken()) fetchDashboardData(); }, 30000);
     </script>
 
     <!-- Modal: App Releases & Auto-Update -->

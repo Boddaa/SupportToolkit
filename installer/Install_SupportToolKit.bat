@@ -19,10 +19,6 @@ if exist "%SRC_DIR%SupportToolKit.exe" (
     copy /Y "%SRC_DIR%NetworkDiscoveryTool.UI.exe" "%TARGET_DIR%\SupportToolKit.exe" >nul
 )
 
-if exist "%SRC_DIR%telegram.enc" (
-    copy /Y "%SRC_DIR%telegram.enc" "%TARGET_DIR%\telegram.enc" >nul
-)
-
 if exist "%SRC_DIR%appsettings.json" (
     copy /Y "%SRC_DIR%appsettings.json" "%TARGET_DIR%\appsettings.json" >nul
 )

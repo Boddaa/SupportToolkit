@@ -59,18 +59,26 @@ public static class PasswordSecurity
             }
         }
 
-        // Legacy SHA256 check fallback
+        // Legacy SHA256 check fallback (constant-time comparison)
         try
         {
             using var sha = SHA256.Create();
             var bytes = System.Text.Encoding.UTF8.GetBytes(password);
-            var computed = Convert.ToHexString(sha.ComputeHash(bytes));
-            return string.Equals(computed, storedHash, StringComparison.OrdinalIgnoreCase);
+            var computed = sha.ComputeHash(bytes);
+            var expected = Convert.FromHexString(storedHash.Trim());
+            return computed.Length == expected.Length &&
+                   CryptographicOperations.FixedTimeEquals(computed, expected);
         }
         catch
         {
             return false;
         }
+    }
+
+    public static bool NeedsRehash(string? storedHash)
+    {
+        return string.IsNullOrWhiteSpace(storedHash) ||
+               !storedHash.StartsWith(Prefix + "$", StringComparison.OrdinalIgnoreCase);
     }
 }
 

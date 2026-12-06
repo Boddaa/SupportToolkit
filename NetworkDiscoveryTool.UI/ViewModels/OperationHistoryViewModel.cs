@@ -100,7 +100,10 @@ public sealed partial class OperationHistoryViewModel : ObservableObject
         try
         {
             var operation = string.IsNullOrWhiteSpace(FilterOperation) || FilterOperation == "All" ? null : FilterOperation;
-            var username = string.IsNullOrWhiteSpace(FilterUsername) ? null : FilterUsername;
+            // SECURITY: Non-admin users can only search their own operation history
+            var username = _currentUser.IsAdmin
+                ? (string.IsNullOrWhiteSpace(FilterUsername) ? null : FilterUsername)
+                : _currentUser.Username;
             var result = string.IsNullOrWhiteSpace(FilterResult) || FilterResult == "All" ? null : FilterResult;
 
             _allEntries = await _history.SearchAsync(operation, username, result, FilterFrom, FilterTo);

@@ -30,12 +30,51 @@ public sealed class TelegramPollingService : BackgroundService
         _config = config;
     }
 
+    private string ConfiguredAdminChatId =>
+        (_config["Telegram:AdminChatId"] ?? Environment.GetEnvironmentVariable("TELEGRAM_ADMIN_CHAT_ID") ?? string.Empty).Trim();
+
+    private bool IsAuthorizedAdminPeer(JsonElement container, bool isCallback)
+    {
+        var expectedAdminId = ConfiguredAdminChatId;
+        if (string.IsNullOrWhiteSpace(expectedAdminId))
+            return false;
+
+        string? fromId = null;
+        if (container.TryGetProperty("from", out var fromEl) && fromEl.TryGetProperty("id", out var fid))
+        {
+            fromId = fid.ValueKind == JsonValueKind.Number ? fid.GetInt64().ToString() : fid.GetString();
+        }
+
+        string? chatId = null;
+        if (isCallback)
+        {
+            if (container.TryGetProperty("message", out var msgEl) &&
+                msgEl.TryGetProperty("chat", out var chatEl) &&
+                chatEl.TryGetProperty("id", out var cid))
+            {
+                chatId = cid.ValueKind == JsonValueKind.Number ? cid.GetInt64().ToString() : cid.GetString();
+            }
+        }
+        else
+        {
+            if (container.TryGetProperty("chat", out var chatEl) &&
+                chatEl.TryGetProperty("id", out var cid))
+            {
+                chatId = cid.ValueKind == JsonValueKind.Number ? cid.GetInt64().ToString() : cid.GetString();
+            }
+        }
+
+        return string.Equals(fromId, expectedAdminId, StringComparison.Ordinal) &&
+               string.Equals(chatId, expectedAdminId, StringComparison.Ordinal);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var token = _config["Telegram:BotToken"] ?? "8914418594:AAGMMqY91qu0MnkEM453gjclAm_RyOyGxfc";
-        if (string.IsNullOrWhiteSpace(token))
+        var token = _config["Telegram:BotToken"]
+                    ?? Environment.GetEnvironmentVariable("TELEGRAM_BOT_TOKEN");
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(ConfiguredAdminChatId))
         {
-            Console.WriteLine("[TelegramBot] No Bot Token configured. Polling disabled.");
+            Console.WriteLine("[TelegramBot] BotToken or AdminChatId not configured. Polling disabled for security.");
             return;
         }
 
@@ -104,13 +143,69 @@ public sealed class TelegramPollingService : BackgroundService
         var queryId = cb.TryGetProperty("id", out var qid) && qid.ValueKind == JsonValueKind.String ? qid.GetString() ?? "" : "";
         var data = cb.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() ?? "" : "";
 
+        // SECURITY: Strictly verify BOTH sender (from.id) and chat (message.chat.id) match AdminChatId
+        if (!IsAuthorizedAdminPeer(cb, isCallback: true))
+        {
+            Console.WriteLine("[TelegramBot SECURITY] Rejected unauthorized callback_query from non-admin peer.");
+            if (!string.IsNullOrWhiteSpace(queryId))
+            {
+                try
+                {
+                    using var rejectScope = _services.CreateScope();
+                    var tg = rejectScope.ServiceProvider.GetRequiredService<TelegramNotifier>();
+                    await tg.AnswerCallbackQueryAsync(queryId, "⛔ Unauthorized.");
+                }
+                catch { }
+            }
+            return;
+        }
+
         try
         {
             using var scope = _services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ServerDbContext>();
             var telegram = scope.ServiceProvider.GetRequiredService<TelegramNotifier>();
 
-            // 1. appr:{username}:{shortHwid} -> Approve user registration
+            // 1a. appr_id:{userId} -> Safe ID-based approve user registration
+            if (data.StartsWith("appr_id:", StringComparison.OrdinalIgnoreCase))
+            {
+                if (int.TryParse(data["appr_id:".Length..], out int targetUserId))
+                {
+                    var user = await db.Users.FindAsync(targetUserId);
+                    if (user != null)
+                    {
+                        ApprovedUsersCache[user.Username] = true;
+                        RejectedUsersCache.TryRemove(user.Username, out _);
+
+                        user.IsApproved = true;
+                        var baseDate = (user.SubscriptionExpiresAt.HasValue && user.SubscriptionExpiresAt.Value > DateTime.UtcNow)
+                            ? user.SubscriptionExpiresAt.Value
+                            : DateTime.UtcNow;
+
+                        user.SubscriptionExpiresAt = baseDate.AddMonths(1);
+                        user.Status = nameof(UserSubscriptionStatus.Subscribed);
+
+                        var boundHwids = await db.UserDevices.Where(ud => ud.UserId == user.Id).Select(ud => ud.HardwareId).ToListAsync();
+                        foreach (var hw in boundHwids)
+                        {
+                            var dev = await db.Devices.FirstOrDefaultAsync(dev => dev.HardwareId == hw);
+                            if (dev != null) { dev.IsBlocked = false; dev.BlockReason = null; }
+                        }
+                        if (!string.IsNullOrWhiteSpace(user.LastLoginHwid))
+                        {
+                            var origDev = await db.Devices.FirstOrDefaultAsync(dev => dev.HardwareId == user.LastLoginHwid);
+                            if (origDev != null) { origDev.IsBlocked = false; origDev.BlockReason = null; }
+                        }
+
+                        await db.SaveChangesAsync();
+                        await telegram.AnswerCallbackQueryAsync(queryId, $"✅ {user.Username} APPROVED!");
+                        await telegram.SendApprovalNotificationAsync(user.Username, "Approved (1 Month Subscribed)");
+                        return;
+                    }
+                }
+            }
+
+            // 1b. appr:{username}:{shortHwid} -> Legacy approve user registration
             if (data.StartsWith("appr:", StringComparison.OrdinalIgnoreCase))
             {
                 var parts = data.Split(':');
@@ -182,11 +277,11 @@ public sealed class TelegramPollingService : BackgroundService
                 }
             }
 
-            // 3. sub:{months}:{userId} -> Extend/Activate subscription
+            // 3. sub:{months}:{userId} -> Extend/Activate subscription (bounded 1..36 months)
             if (data.StartsWith("sub:", StringComparison.OrdinalIgnoreCase))
             {
                 var parts = data.Split(':');
-                if (parts.Length >= 3 && int.TryParse(parts[1], out int months) && int.TryParse(parts[2], out int userId))
+                if (parts.Length >= 3 && int.TryParse(parts[1], out int months) && months >= 1 && months <= 36 && int.TryParse(parts[2], out int userId))
                 {
                     var user = await db.Users.FindAsync(userId);
                     if (user != null)
@@ -233,11 +328,11 @@ public sealed class TelegramPollingService : BackgroundService
                 }
             }
 
-            // 4. ext:{days}:{userId} -> Extend 24h trial
+            // 4. ext:{days}:{userId} -> Extend 24h trial (bounded 1..365 days)
             if (data.StartsWith("ext:", StringComparison.OrdinalIgnoreCase))
             {
                 var parts = data.Split(':');
-                if (parts.Length >= 3 && int.TryParse(parts[1], out int days) && int.TryParse(parts[2], out int userId))
+                if (parts.Length >= 3 && int.TryParse(parts[1], out int days) && days >= 1 && days <= 365 && int.TryParse(parts[2], out int userId))
                 {
                     var user = await db.Users.FindAsync(userId);
                     if (user != null)
@@ -271,18 +366,22 @@ public sealed class TelegramPollingService : BackgroundService
                 }
             }
 
-            // 5. blk:{shortHwid} -> Block device
+            // 5. blk:{shortHwid} -> Block device (require >= 8 chars and unambiguous match)
             if (data.StartsWith("blk:", StringComparison.OrdinalIgnoreCase))
             {
-                var shortHwid = data.Substring(4);
-                var device = await db.Devices.FirstOrDefaultAsync(d => d.HardwareId.StartsWith(shortHwid));
-                if (device != null)
+                var shortHwid = data.Substring(4).Trim();
+                if (shortHwid.Length >= 8)
                 {
-                    device.IsBlocked = true;
-                    device.BlockReason = "Blocked remotely via Telegram";
-                    await db.SaveChangesAsync();
-                    await telegram.AnswerCallbackQueryAsync(queryId, $"🚫 Device {device.HardwareId[..Math.Min(12, device.HardwareId.Length)]} BLOCKED!");
-                    return;
+                    var matchingDevices = await db.Devices.Where(d => d.HardwareId.StartsWith(shortHwid)).Take(2).ToListAsync();
+                    if (matchingDevices.Count == 1)
+                    {
+                        var device = matchingDevices[0];
+                        device.IsBlocked = true;
+                        device.BlockReason = "Blocked remotely via Telegram";
+                        await db.SaveChangesAsync();
+                        await telegram.AnswerCallbackQueryAsync(queryId, $"🚫 Device {device.HardwareId[..Math.Min(12, device.HardwareId.Length)]} BLOCKED!");
+                        return;
+                    }
                 }
             }
 
@@ -310,6 +409,13 @@ public sealed class TelegramPollingService : BackgroundService
 
     private async Task HandleTextMessageAsync(JsonElement msg)
     {
+        // SECURITY: Strictly verify BOTH sender (from.id) and chat (chat.id) match AdminChatId
+        if (!IsAuthorizedAdminPeer(msg, isCallback: false))
+        {
+            Console.WriteLine("[TelegramBot SECURITY] Rejected unauthorized text message from non-admin peer.");
+            return;
+        }
+
         try
         {
             var text = msg.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
