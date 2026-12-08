@@ -102,10 +102,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="btnBorder" Property="BorderBrush" Value="#8038BDF8"/>
+                                <Setter TargetName="btnBorder" Property="BorderBrush" Value="#00E5FF"/>
                                 <Setter Property="Effect">
                                     <Setter.Value>
-                                        <DropShadowEffect BlurRadius="18" Color="#0EA5E9" Opacity="0.45" ShadowDepth="0"/>
+                                        <DropShadowEffect BlurRadius="16" Color="#00E5FF" Opacity="0.4" ShadowDepth="0"/>
                                     </Setter.Value>
                                 </Setter>
                             </Trigger>
@@ -137,8 +137,8 @@
     </Window.Resources>
 
     <!-- Main Window Shell with Outer Border & Glow -->
-    <Border x:Name="MainContainer" CornerRadius="16" Background="{DynamicResource SurfaceBgBrush}"
-            BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" SnapsToDevicePixels="True"
+    <Border x:Name="MainContainer" CornerRadius="10" Background="{DynamicResource SurfaceBgBrush}"
+            BorderBrush="#1E3252" BorderThickness="1" SnapsToDevicePixels="True"
             Opacity="0" RenderTransformOrigin="0.5,0.5">
         <Border.RenderTransform>
             <TranslateTransform/>
@@ -158,21 +158,21 @@
             <!-- ======================================================== -->
             <!-- LEFT PANEL: CYBER SHOWCASE & FEATURE SUITE               -->
             <!-- ======================================================== -->
-            <Border Grid.Column="0" CornerRadius="15,0,0,15" ClipToBounds="True" MouseLeftButtonDown="WindowDrag_MouseLeftButtonDown">
+            <Border Grid.Column="0" CornerRadius="9,0,0,9" ClipToBounds="True" MouseLeftButtonDown="WindowDrag_MouseLeftButtonDown">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#060B14" Offset="0"/>
-                        <GradientStop Color="#091326" Offset="0.5"/>
-                        <GradientStop Color="#050912" Offset="1"/>
+                        <GradientStop Color="#03060C" Offset="0"/>
+                        <GradientStop Color="#071021" Offset="0.55"/>
+                        <GradientStop Color="#040812" Offset="1"/>
                     </LinearGradientBrush>
                 </Border.Background>
 
                 <Grid>
-                    <!-- Background Radar Wave Pattern (Subtle) -->
-                    <Canvas IsHitTestVisible="False" Opacity="0.06">
-                        <Ellipse Width="400" Height="400" Stroke="#38BDF8" StrokeThickness="1" Canvas.Left="-100" Canvas.Top="-80"/>
-                        <Ellipse Width="600" Height="600" Stroke="#38BDF8" StrokeThickness="1" Canvas.Left="-200" Canvas.Top="-180"/>
-                        <Ellipse Width="800" Height="800" Stroke="#38BDF8" StrokeThickness="1" Canvas.Left="-300" Canvas.Top="-280"/>
+                    <!-- Background Radar Wave Pattern (Subtle Neon Cyan) -->
+                    <Canvas IsHitTestVisible="False" Opacity="0.09">
+                        <Ellipse Width="400" Height="400" Stroke="#00E5FF" StrokeThickness="1" Canvas.Left="-100" Canvas.Top="-80"/>
+                        <Ellipse Width="600" Height="600" Stroke="#00E5FF" StrokeThickness="1" Canvas.Left="-200" Canvas.Top="-180"/>
+                        <Ellipse Width="800" Height="800" Stroke="#00E5FF" StrokeThickness="1" Canvas.Left="-300" Canvas.Top="-280"/>
                     </Canvas>
 
                     <!-- Content Layout -->
@@ -189,28 +189,28 @@
                         <!-- Brand Header with Glowing Icon -->
                         <StackPanel Grid.Row="0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <!-- Glowing Hexagon/Waveform Icon -->
-                                <Border x:Name="LogoIcon" Width="44" Height="44" CornerRadius="12"
-                                        Background="#0C2D48" BorderBrush="#0EA5E9" BorderThickness="1.5"
+                                <!-- Glowing Tactical Radar Icon -->
+                                <Border x:Name="LogoIcon" Width="42" Height="42" CornerRadius="8"
+                                        Background="#082438" BorderBrush="#00E5FF" BorderThickness="1.5"
                                         Margin="0,0,14,0" RenderTransformOrigin="0.5,0.5">
                                     <Border.RenderTransform>
                                         <ScaleTransform ScaleX="1" ScaleY="1"/>
                                     </Border.RenderTransform>
                                     <Grid>
                                         <!-- Glow Filter -->
-                                        <Border x:Name="LogoGlow" CornerRadius="12" Background="#0EA5E9" Opacity="0.3">
+                                        <Border x:Name="LogoGlow" CornerRadius="8" Background="#00E5FF" Opacity="0.3">
                                             <Border.Effect>
                                                 <BlurEffect Radius="14"/>
                                             </Border.Effect>
                                         </Border>
-                                        <TextBlock Text="&#xEC27;" FontFamily="Segoe MDL2 Assets" FontSize="21"
-                                                   Foreground="#0EA5E9" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBlock Text="&#xEC27;" FontFamily="Segoe MDL2 Assets" FontSize="20"
+                                                   Foreground="#00E5FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Border>
 
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="SupportToolKit" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                    <TextBlock Text="Network Discovery &amp; IT Operations" FontSize="11" Foreground="#38BDF8"/>
+                                    <TextBlock Text="SUPPORTTOOLKIT" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
+                                    <TextBlock Text="NOC // CYBER OPERATIONS SUITE" FontSize="10" FontWeight="SemiBold" Foreground="#00E5FF"/>
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>

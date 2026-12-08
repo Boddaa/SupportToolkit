@@ -81,16 +81,24 @@
     <!-- 4. BUTTON STYLES                                             -->
     <!-- ============================================================ -->
 
-    <!-- Primary Button -->
+    <!-- Primary Button (Tactical Cyber Gradient) -->
     <Style x:Key="BtnPrimary" TargetType="Button">
         <Setter Property="Height" Value="34"/>
         <Setter Property="Padding" Value="16,0"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="#5000E5FF"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Foreground" Value="White"/>
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Background">
+            <Setter.Value>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#0284C7" Offset="0"/>
+                    <GradientStop Color="#0096C7" Offset="1"/>
+                </LinearGradientBrush>
+            </Setter.Value>
+        </Setter>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -99,18 +107,19 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="8"
+                            CornerRadius="6"
                             Padding="{TemplateBinding Padding}"
                             SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="#0284C7"/>
+                            <Setter TargetName="border" Property="Background" Value="#00A8CC"/>
+                            <Setter TargetName="border" Property="BorderBrush" Value="#00E5FF"/>
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="#0369A1"/>
+                            <Setter TargetName="border" Property="Background" Value="#007799"/>
                             <Setter Property="Foreground" Value="White"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -578,11 +587,11 @@
     </Style>
 
     <Style x:Key="DGridColHeader" TargetType="DataGridColumnHeader">
-        <Setter Property="Background" Value="{DynamicResource SurfaceBgBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource SidebarBgBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="Height" Value="40"/>
-        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Height" Value="38"/>
+        <Setter Property="FontSize" Value="11"/>
         <Setter Property="Padding" Value="16,4"/>
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
         <Setter Property="BorderThickness" Value="0,0,0,1"/>
@@ -632,13 +641,13 @@
             <Trigger Property="ItemsControl.AlternationIndex" Value="1">
                 <Setter Property="Background" Value="{DynamicResource CardBgAltBrush}"/>
             </Trigger>
-            <!-- Smooth dark slate hover -->
+            <!-- Cyber NOC hover -->
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="#1A2D47"/>
+                <Setter Property="Background" Value="#1400E5FF"/>
             </Trigger>
-            <!-- Refined deep navy selection with accent highlight -->
+            <!-- Tactical cyan selection -->
             <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="#1E3A5F"/>
+                <Setter Property="Background" Value="#2200E5FF"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 <Setter Property="Foreground" Value="White"/>
             </Trigger>
@@ -653,7 +662,7 @@
         <Setter Property="Background" Value="{DynamicResource CardBgBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="CornerRadius" Value="6"/>
         <Setter Property="Padding" Value="16"/>
     </Style>
 
@@ -917,13 +926,13 @@
         <Setter Property="HorizontalAlignment" Value="Left"/>
     </Style>
 
-    <!-- Header Glassmorphism Badges -->
+    <!-- Header Cyber Badges -->
     <Style x:Key="HeaderBadge" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource SurfaceBgBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource CardBgBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="8"/>
-        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="10,5"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
 

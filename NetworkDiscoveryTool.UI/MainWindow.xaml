@@ -46,32 +46,40 @@
             </Style.Triggers>
         </Style>
 
-        <!-- NetScope Pro Sidebar Button Style -->
+        <!-- NOC Tactical Sidebar Button Style -->
         <Style x:Key="NetScopeNavBtn" TargetType="Button">
-            <Setter Property="Height" Value="44"/>
-            <Setter Property="Margin" Value="12,2,12,2"/>
-            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Margin" Value="10,2,10,2"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Foreground" Value="{DynamicResource SidebarTextBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="md:ButtonAssist.CornerRadius" Value="10"/>
+            <Setter Property="md:ButtonAssist.CornerRadius" Value="6"/>
             <Setter Property="Padding" Value="12,0"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="border" Background="{TemplateBinding Background}"
-                                CornerRadius="10" Padding="{TemplateBinding Padding}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 BorderBrush="{TemplateBinding BorderBrush}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="Center"/>
+                            <Grid>
+                                <Border x:Name="activeBar" Width="3" Height="18" CornerRadius="1.5"
+                                        Background="{DynamicResource AccentBrush}"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Margin="-12,0,0,0" Visibility="Collapsed"/>
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="Center"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="border" Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#2500E5FF"/>
                                 <Setter Property="Foreground" Value="{DynamicResource SidebarTextActiveBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -83,29 +91,48 @@
             </Setter>
         </Style>
 
-        <!-- Active Navigation Pill Style -->
+        <!-- Active NOC Navigation Indicator Style -->
         <Style x:Key="NetScopeNavBtnActive" TargetType="Button" BasedOn="{StaticResource NetScopeNavBtn}">
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Background">
                 <Setter.Value>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                        <GradientStop Color="#0284C7" Offset="0"/>
-                        <GradientStop Color="#0EA5E9" Offset="1"/>
+                        <GradientStop Color="#2200E5FF" Offset="0"/>
+                        <GradientStop Color="#0800E5FF" Offset="1"/>
                     </LinearGradientBrush>
                 </Setter.Value>
             </Setter>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#6038BDF8"/>
+            <Setter Property="BorderBrush" Value="#4000E5FF"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                BorderBrush="{TemplateBinding BorderBrush}">
+                            <Grid>
+                                <Border Width="3" Height="20" CornerRadius="1.5"
+                                        Background="{DynamicResource AccentBrush}"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Margin="-12,0,0,0"/>
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
     </Window.Resources>
 
-    <!-- Main Container Outer Border -->
-    <Border Background="{DynamicResource PageBgBrush}" CornerRadius="14" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" SnapsToDevicePixels="True" UseLayoutRounding="True" RenderOptions.ClearTypeHint="Enabled">
+    <!-- Main Container Outer Border (Sharp NOC Command Frame) -->
+    <Border Background="{DynamicResource PageBgBrush}" CornerRadius="8" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1" SnapsToDevicePixels="True" UseLayoutRounding="True" RenderOptions.ClearTypeHint="Enabled">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="64"/>
+                <RowDefinition Height="58"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -130,14 +157,14 @@
 
                     <!-- Left Branding & Hamburger -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Network Radar Logo Icon in Glowing Badge -->
-                        <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource AccentMutedBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Margin="0,0,10,0">
-                            <TextBlock Text="&#xEC27;" FontFamily="Segoe MDL2 Assets" FontSize="19" Foreground="{DynamicResource AccentBrush}"
+                        <!-- Network Radar Logo Icon in Cyber Badge -->
+                        <Border Width="34" Height="34" CornerRadius="6" Background="{DynamicResource AccentMutedBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Margin="0,0,10,0">
+                            <TextBlock Text="&#xEC27;" FontFamily="Segoe MDL2 Assets" FontSize="17" Foreground="{DynamicResource AccentBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel x:Name="SidebarBrandText" VerticalAlignment="Center">
-                            <TextBlock Text="SupportToolKit" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Network &amp; IT Infrastructure" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <TextBlock Text="SUPPORTTOOLKIT" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="NOC // CYBER OPS SUITE" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
                         </StackPanel>
                         <!-- Collapsed mode anchor -->
                         <TextBlock x:Name="NavLabel" Visibility="Collapsed"/>
@@ -146,17 +173,16 @@
                     <!-- Live Pulse Card -->
                     <Border Grid.Column="1" Style="{StaticResource HeaderBadge}" Margin="12,0,16,0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse Width="8" Height="8" Fill="{DynamicResource SuccessBrush}" Margin="0,0,8,0"/>
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" Margin="0,0,8,0"/>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Live Pulse" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <TextBlock Text="Connected" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}"/>
+                                <TextBlock Text="TELEMETRY" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                <TextBlock Text="NOC ONLINE" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
 
                     <!-- Universal Search Bar with Ctrl / Shortcut -->
-                    <!-- Universal Search Bar with Ctrl / Shortcut -->
-                    <Border x:Name="SearchBarContainer" Grid.Column="2" MaxWidth="440" Height="38" CornerRadius="10" Background="{DynamicResource InputBgBrush}"
+                    <Border x:Name="SearchBarContainer" Grid.Column="2" MaxWidth="440" Height="36" CornerRadius="6" Background="{DynamicResource InputBgBrush}"
                             BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,16,0">
                         <Grid>
                             <Grid.ColumnDefinitions>

@@ -73,8 +73,8 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <!-- Icon Box -->
-                            <Border Width="40" Height="40" CornerRadius="10" Background="#100EA5E9" BorderBrush="#350EA5E9" BorderThickness="1">
-                                <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#0EA5E9"
+                            <Border Width="40" Height="40" CornerRadius="6" Background="#1600E5FF" BorderBrush="#4500E5FF" BorderThickness="1">
+                                <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#00E5FF"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">

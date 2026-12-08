@@ -2,95 +2,95 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ============================================================ -->
-    <!-- BLUE THEME — Full Color Palette                              -->
+    <!-- BLUE THEME — Deep Midnight Cyber NOC Palette                 -->
     <!-- ============================================================ -->
 
     <!-- Page & Surface -->
-    <SolidColorBrush x:Key="PageBgBrush" Color="#0B192C"/>
-    <SolidColorBrush x:Key="SurfaceBgBrush" Color="#1E3E62"/>
-    <SolidColorBrush x:Key="SurfaceBorderBrush" Color="#2A5280"/>
+    <SolidColorBrush x:Key="PageBgBrush" Color="#040A17"/>
+    <SolidColorBrush x:Key="SurfaceBgBrush" Color="#081226"/>
+    <SolidColorBrush x:Key="SurfaceBorderBrush" Color="#172A4D"/>
 
     <!-- Cards -->
-    <SolidColorBrush x:Key="CardBgBrush" Color="#1E3E62"/>
-    <SolidColorBrush x:Key="CardBorderBrush" Color="#2A5280"/>
-    <SolidColorBrush x:Key="CardBgAltBrush" Color="#152C47"/>
-    <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#00A8FF"/>
+    <SolidColorBrush x:Key="CardBgBrush" Color="#0B1730"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#1B325B"/>
+    <SolidColorBrush x:Key="CardBgAltBrush" Color="#0F1F3D"/>
+    <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#00E5FF"/>
 
     <!-- Text -->
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F0F8FF"/>
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B8D8F8"/>
-    <SolidColorBrush x:Key="TextMutedBrush" Color="#7CA8D8"/>
-    <SolidColorBrush x:Key="TextLabelBrush" Color="#E0F0FF"/>
-    <SolidColorBrush x:Key="TextDisabledBrush" Color="#4A6B8F"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9BB8DF"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#6382AD"/>
+    <SolidColorBrush x:Key="TextLabelBrush" Color="#D6E8FF"/>
+    <SolidColorBrush x:Key="TextDisabledBrush" Color="#435E85"/>
 
     <!-- Inputs -->
-    <SolidColorBrush x:Key="InputBgBrush" Color="#13273F"/>
-    <SolidColorBrush x:Key="InputBorderBrush" Color="#2A5280"/>
-    <SolidColorBrush x:Key="InputFocusBorderBrush" Color="#00A8FF"/>
+    <SolidColorBrush x:Key="InputBgBrush" Color="#060F21"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#1B325B"/>
+    <SolidColorBrush x:Key="InputFocusBorderBrush" Color="#00E5FF"/>
 
     <!-- Sidebar -->
-    <SolidColorBrush x:Key="SidebarBgBrush" Color="#071221"/>
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="#030812"/>
     <SolidColorBrush x:Key="SidebarBtnBrush" Color="Transparent"/>
-    <SolidColorBrush x:Key="SidebarTextBrush" Color="#B8D8F8"/>
+    <SolidColorBrush x:Key="SidebarTextBrush" Color="#8BA9D0"/>
     <SolidColorBrush x:Key="SidebarTextActiveBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="SidebarDividerBrush" Color="#1A385C"/>
-    <SolidColorBrush x:Key="NavActiveBgBrush" Color="#2500A8FF"/>
-    <SolidColorBrush x:Key="NavActiveBorderBrush" Color="#00A8FF"/>
+    <SolidColorBrush x:Key="SidebarDividerBrush" Color="#122342"/>
+    <SolidColorBrush x:Key="NavActiveBgBrush" Color="#1800E5FF"/>
+    <SolidColorBrush x:Key="NavActiveBorderBrush" Color="#00E5FF"/>
 
     <!-- Accent / Primary -->
-    <SolidColorBrush x:Key="AccentBrush" Color="#00A8FF"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#33BFFF"/>
-    <SolidColorBrush x:Key="AccentMutedBrush" Color="#2000A8FF"/>
-    <SolidColorBrush x:Key="PrimaryBrush" Color="#00A8FF"/>
-    <SolidColorBrush x:Key="PrimaryLightBrush" Color="#1A385C"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#00E5FF"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#33ECFF"/>
+    <SolidColorBrush x:Key="AccentMutedBrush" Color="#1800E5FF"/>
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#00B4D8"/>
+    <SolidColorBrush x:Key="PrimaryLightBrush" Color="#0C2A4D"/>
 
     <!-- Semantic Status Colors -->
-    <SolidColorBrush x:Key="SuccessBrush" Color="#10B981"/>
-    <SolidColorBrush x:Key="SuccessBgBrush" Color="#1810B981"/>
-    <SolidColorBrush x:Key="SuccessBorderBrush" Color="#3510B981"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#00E676"/>
+    <SolidColorBrush x:Key="SuccessBgBrush" Color="#1600E676"/>
+    <SolidColorBrush x:Key="SuccessBorderBrush" Color="#3500E676"/>
 
-    <SolidColorBrush x:Key="DangerBrush" Color="#EF4444"/>
-    <SolidColorBrush x:Key="DangerBgBrush" Color="#18EF4444"/>
-    <SolidColorBrush x:Key="DangerBorderBrush" Color="#35EF4444"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#FF3B5C"/>
+    <SolidColorBrush x:Key="DangerBgBrush" Color="#16FF3B5C"/>
+    <SolidColorBrush x:Key="DangerBorderBrush" Color="#35FF3B5C"/>
 
-    <SolidColorBrush x:Key="WarningBrush" Color="#F59E0B"/>
-    <SolidColorBrush x:Key="WarningBgBrush" Color="#18F59E0B"/>
-    <SolidColorBrush x:Key="WarningBorderBrush" Color="#35F59E0B"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFB300"/>
+    <SolidColorBrush x:Key="WarningBgBrush" Color="#16FFB300"/>
+    <SolidColorBrush x:Key="WarningBorderBrush" Color="#35FFB300"/>
 
-    <SolidColorBrush x:Key="PurpleBrush" Color="#A855F7"/>
-    <SolidColorBrush x:Key="PurpleBgBrush" Color="#18A855F7"/>
-    <SolidColorBrush x:Key="PurpleBorderBrush" Color="#35A855F7"/>
+    <SolidColorBrush x:Key="PurpleBrush" Color="#B366FF"/>
+    <SolidColorBrush x:Key="PurpleBgBrush" Color="#16B366FF"/>
+    <SolidColorBrush x:Key="PurpleBorderBrush" Color="#35B366FF"/>
 
-    <SolidColorBrush x:Key="InfoBrush" Color="#00A8FF"/>
-    <SolidColorBrush x:Key="InfoBgBrush" Color="#1800A8FF"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#00E5FF"/>
+    <SolidColorBrush x:Key="InfoBgBrush" Color="#1600E5FF"/>
 
     <!-- Drawer / Slide-out Panel -->
-    <SolidColorBrush x:Key="DrawerBgBrush" Color="#E60B192C"/>
-    <SolidColorBrush x:Key="DrawerCardBgBrush" Color="#1E3E62"/>
-    <SolidColorBrush x:Key="DrawerBorderBrush" Color="#2A5280"/>
+    <SolidColorBrush x:Key="DrawerBgBrush" Color="#F0060E1F"/>
+    <SolidColorBrush x:Key="DrawerCardBgBrush" Color="#0B1730"/>
+    <SolidColorBrush x:Key="DrawerBorderBrush" Color="#1B325B"/>
 
     <!-- Interactive States -->
-    <SolidColorBrush x:Key="HoverBgBrush" Color="#1E3E62"/>
-    <SolidColorBrush x:Key="SelectedBgBrush" Color="#2A5280"/>
+    <SolidColorBrush x:Key="HoverBgBrush" Color="#122342"/>
+    <SolidColorBrush x:Key="SelectedBgBrush" Color="#163059"/>
     <SolidColorBrush x:Key="SelectedTextBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="OverlayBgBrush" Color="#CC0B192C"/>
-    <SolidColorBrush x:Key="FocusBorderBrush" Color="#00A8FF"/>
+    <SolidColorBrush x:Key="OverlayBgBrush" Color="#D9030812"/>
+    <SolidColorBrush x:Key="FocusBorderBrush" Color="#00E5FF"/>
 
     <!-- Chart Colors -->
-    <SolidColorBrush x:Key="ChartColor1" Color="#00A8FF"/>
-    <SolidColorBrush x:Key="ChartColor2" Color="#10B981"/>
-    <SolidColorBrush x:Key="ChartColor3" Color="#F59E0B"/>
-    <SolidColorBrush x:Key="ChartColor4" Color="#EF4444"/>
-    <SolidColorBrush x:Key="ChartColor5" Color="#A855F7"/>
-    <SolidColorBrush x:Key="ChartColor6" Color="#00D2D3"/>
+    <SolidColorBrush x:Key="ChartColor1" Color="#00E5FF"/>
+    <SolidColorBrush x:Key="ChartColor2" Color="#00E676"/>
+    <SolidColorBrush x:Key="ChartColor3" Color="#FFB300"/>
+    <SolidColorBrush x:Key="ChartColor4" Color="#FF3B5C"/>
+    <SolidColorBrush x:Key="ChartColor5" Color="#B366FF"/>
+    <SolidColorBrush x:Key="ChartColor6" Color="#38BDF8"/>
 
-    <!-- Semantic variant backgrounds (8-25% opacity) -->
-    <SolidColorBrush x:Key="DangerTransparentBrush" Color="#40EF4444"/>
-    <SolidColorBrush x:Key="WarningProgressBgBrush" Color="#20F59E0B"/>
-    <SolidColorBrush x:Key="DangerProgressBgBrush" Color="#20EF4444"/>
-    <SolidColorBrush x:Key="AccentProgressBgBrush" Color="#2000A8FF"/>
-    <SolidColorBrush x:Key="ChartColor5ProgressBgBrush" Color="#20A855F7"/>
-    <SolidColorBrush x:Key="ChartColor6ProgressBgBrush" Color="#2000D2D3"/>
+    <!-- Semantic variant backgrounds -->
+    <SolidColorBrush x:Key="DangerTransparentBrush" Color="#40FF3B5C"/>
+    <SolidColorBrush x:Key="WarningProgressBgBrush" Color="#20FFB300"/>
+    <SolidColorBrush x:Key="DangerProgressBgBrush" Color="#20FF3B5C"/>
+    <SolidColorBrush x:Key="AccentProgressBgBrush" Color="#2000E5FF"/>
+    <SolidColorBrush x:Key="ChartColor5ProgressBgBrush" Color="#20B366FF"/>
+    <SolidColorBrush x:Key="ChartColor6ProgressBgBrush" Color="#2038BDF8"/>
 
     <!-- White transparent brushes for overlays -->
     <SolidColorBrush x:Key="White20Brush" Color="#20FFFFFF"/>
@@ -98,7 +98,7 @@
     <SolidColorBrush x:Key="White10Brush" Color="#1AFFFFFF"/>
 
     <!-- ScrollBar Brushes -->
-    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#334155"/>
-    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#00A8FF"/>
+    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#1B325B"/>
+    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#00E5FF"/>
 
 </ResourceDictionary>
